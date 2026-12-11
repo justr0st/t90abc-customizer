@@ -1,0 +1,20 @@
+[package]
+name = "t90abc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+eframe = "0.38.0"
+hidapi = "2.6.7"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "bmp", "gif", "webp", "ico"] }
+rfd = "0.18.0"
+t90-core = { version = "1.0.0", path = "../core" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+[[bin]]
+name = "t90abc"
+path = "src/main.rs"
