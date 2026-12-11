@@ -1,0 +1,76 @@
+# Firmware notes (ALIENTEK T90, stock V217)
+
+Everything here was worked out from the stock V217 image. Addresses are absolute flash addresses
+unless marked as payload offsets (payload offset = address − 0x08005000).
+
+## .atk file format
+
+| Bytes | Meaning |
+|---|---|
+| 0–5 | Magic `08 02 0A 01 A0 20` (byte 5, 0x20, is the transfer chunk size) |
+| 6–9 | Payload size, u32 little-endian (V217: 0x1989C) |
+| 10–12 | Year − 2000, month, day (V217 header: 2026-11-30) |
+| 13… | Payload, every byte XOR 0xFF |
+
+There is no checksum. The tool protects you instead with a CRC32 of the stock image with every
+patchable byte masked out, so it refuses anything that is not V217 (stock or modified by this tool).
+
+## Hardware
+
+- MCU: Nation N32L403 (Cortex-M4F), 24 KB SRAM at 0x20000000, 128 KB flash.
+- Bootloader below 0x08005000; application linked at 0x08005000; stock image ends at 0x0801E89C.
+- Settings/config page at 0x0801F000. Offset +8 holds the hardware version: 13 = "V2" board,
+  10 = accelerometer X/Y axes swapped (this is why auto-rotation can look rotated by 90° on some irons).
+- Accelerometer: QMA6100P on I²C, read by FUN_08013604(int16 xyz[3]) in the UI task.
+
+## USB bootloader (HID)
+
+VID 0x19F5, PID 0x3245. Enter update mode by holding **B** while plugging in USB (about 4 s).
+
+64-byte reports: `[addr, fn, seq, len, data…, chk]`. Host address 0xAF, device 0xDF; all frame
+bytes sum to 0 mod 256.
+
+| fn | Name | Data |
+|---|---|---|
+| 0x10 | INFO | – |
+| 0x11 | FWINFO | the 13-byte .atk header |
+| 0x12 | START | – (device may answer 2 = busy before 0 = OK) |
+| 0x13 | DATA | 32-byte chunks of the (still XOR-ed) payload, seq wraps at 255 |
+| 0x14 | END | – |
+| 0x15 | BOOT | – (starts the application) |
+
+Result byte 0 = OK. Protocol cross-checked against vshuraeff/atk-flash (MIT).
+
+## Temperature display
+
+- Status struct at 0x200002FC (pointer at 0x20000098): +0 input mV, +4 raw ADC, +8 cold-junction °C
+  (short), +0xC tip mΩ, +0x10 mA, +0x1C fault flags, +0x20 model index, +0x24 displayed temperature,
+  +0x28 duty %, +0x29 motion, +0x2A sleep state.
+- CTRL2 struct (pointer at 0x2000009C): +4 raw ADC (float), +8 measured temperature (float), +0xB8 target (float).
+- FUN_0800D22C(meas, prev, set) computes the shown value: smoothing `(6·meas + 10·prev) >> 4`, then a
+  3 °C soft deadband (FUN_0800E4B0) that snaps the readout to the setpoint. Called from the control state
+  machine at 0x08013ACE, result stored to status+0x24.
+- Snap patch (±1 °C) at 0x0800D24E: `41 1c 02 29 00 d8 34 46` = `adds r1,r0,#1; cmp r1,#2; bhi; mov r4,r6`.
+
+## UI
+
+- State table at 0x080173C4: 16 Thumb pointers (slot 2 is NULL, slot 8 = Ver Info at 0x0801677C).
+  Set state with FUN_08015EA4; dispatcher FUN_08015EB0.
+- Keys: FUN_08011500 (A) / FUN_08011510 (B) return 1 = short, 2 = long press.
+- Framebuffer at 0x2000111C, 160×40 RGB565, column-major. Rotation byte 0x20000123, set with FUN_08011D04.
+- Drawing: fill rect 0x080118D0, text 0x08011D10, centered text 0x08011E0C, sprintf 0x0800AE74.
+  Fonts 6×8 at 0x08017C74, 8×16 at 0x08018720.
+- Auto-rotation: FUN_0800D568, called with `bl` at 0x08011FD8 inside the UI loop.
+- Rotation patch ("Swapped" option): 0x080112C8 `bne` → `beq` (`01 d1` → `01 d0`).
+- Colors: four RGB565 constants loaded with `movw` (0xFC63 orange, 0x04DC blue, 0x2945 dark grey,
+  0xC638 light grey) plus a table at 0x0801741C. Sites are listed in `src/patch-data.json`.
+
+## Tools screen injection
+
+- Code cave 1: 0x0801E8A0–0x0801EFF0 (free flash after the stock image, below the config page).
+- Code cave 2: 0x0801677C–0x080168C8, the stock Ver Info handler, which is replaced.
+- Patches: UI slot 8 pointer → `tools_screen`; menu label "16.Ver Info" → "16.Tools";
+  `bl` at 0x08011FD8 → `rot_guard`, which skips auto-rotation while the Level page is open.
+- RAM state (taken from the old Ver Info screen's unused bytes): 0x20000086 page (0xA0 | page),
+  0x20000087 frozen rotation, 0x20000088/0x2000008A level zero offsets (int16).
+- Keys on the Tools screen: A short = next page, A long = zero the level, B = back to the menu.

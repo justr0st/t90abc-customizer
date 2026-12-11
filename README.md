@@ -1,0 +1,94 @@
+# T90ABC Customizer
+
+An offline, single-file tool for customizing the stock firmware of the **ALIENTEK T90** soldering iron
+(stock firmware **V217**), and for flashing it, all in the browser. No install, no internet needed.
+
+> **Unofficial.** Not affiliated with ALIENTEK. Modified firmware is used at your own risk.
+> Only tested in an emulator and on one iron. Read [Safety and recovery](#safety-and-recovery) first.
+
+![Tools screen, rendered in the emulator](docs/img/tools_screen_emulated.png)
+
+## What it can change
+
+| Option | What it does |
+|---|---|
+| Real temperature readout | Stock firmware snaps the readout to the setpoint within 3 °C. Choose stock, exact, or a ±1/2/3/5 °C snap. |
+| Readout smoothing | How quickly the shown temperature follows the measured one. |
+| Boot and timeouts | Logo pause after boot, and how long the setpoint screen and the menus stay open. |
+| Temperature range | Lowest and highest setpoint, and the preset editor step. |
+| Version text | The text on the version page, e.g. `My {model} V{version}`. |
+| Boot logo | Replace the 160×40 boot logo with your own image. |
+| Colors | The four UI colors, with a live preview. |
+| Auto-rotation | Fix irons whose accelerometer axes are swapped (screen flips at the wrong angle). |
+| Tools screen | Replaces *16.Ver Info* with *16.Tools*: Version page, a **plumb level** for vertical work such as heat-set inserts (hold A to zero, auto-rotation is frozen while it is open), and a live **debug** page (tip/set temperature, ADC, cold junction, input V/A, PWM, tip resistance, fault flags, accelerometer). |
+| Settings file | Export your choices to JSON and import them later. |
+| Flash | Flash the result (or any `.atk` file) straight from the page over USB. |
+
+Every option can be set back to stock: loading a modified file and choosing all-stock gives a
+byte-identical copy of the original V217 file.
+
+## Quick start (Windows)
+
+1. Get the stock firmware **t90.atk V217** from ALIENTEK (it is not included here).
+2. Open `dist/T90ABC_Customizer.html` in **Chrome or Edge** (flashing needs WebHID, which Firefox lacks).
+3. Load `t90.atk`. The tool checks it is genuine V217 (or a file it made) and shows the current settings.
+4. Pick your options and press **Save modified .atk**, or flash directly:
+   - Unplug the iron. Hold **B** and plug in USB; keep holding about 4 seconds until it is in update mode.
+   - Press **Flash modified firmware** and choose the T90 bootloader in the browser's device picker.
+   - Wait for "Done". The iron restarts into the new firmware.
+
+You can also flash the saved `.atk` with ALIENTEK's official `ATK_T90.exe`.
+
+## Safety and recovery
+
+- The USB bootloader lives below the application area and is never written by this tool or the flasher,
+  so a bad or interrupted flash can always be fixed: enter update mode (hold B while plugging in) and flash
+  the stock `t90.atk` again.
+- The tool refuses files that are not V217, checks every value against safe limits, and refuses to send
+  anything whose vector table does not look like T90 firmware.
+- Your iron's settings page (0x0801F000) is not touched.
+- If an option behaves oddly, reflash stock first and check it happens there too.
+
+## Repository layout
+
+```
+dist/T90ABC_Customizer.html   the built tool, ready to open
+src/customizer.template.html  tool source (UI + core logic)
+src/patch-data.json           patch sites, stock bytes for reverting, Tools screen code
+tools-screen/                 C/asm source of the injected Tools screen
+scripts/build_html.py         template + patch data -> dist/
+scripts/pack_tools_screen.py  compiled Tools screen -> patch data
+tests/                        Node tests (core + flash protocol) and a Cortex-M4 emulator test
+docs/FIRMWARE_NOTES.md        reverse-engineering notes: file format, USB protocol, addresses
+```
+
+## Building from source
+
+Requirements: Python 3, Node.js 18+, and for the Tools screen `arm-none-eabi-gcc` (+ `make`).
+For the emulator test: `pip install unicorn pillow`.
+
+```sh
+# Only if you changed tools-screen/*:
+cd tools-screen && make && cd ..
+python scripts/pack_tools_screen.py path/to/t90.atk
+
+# Rebuild the tool
+python scripts/build_html.py
+
+# Tests (need your own stock V217 file)
+export T90_ATK=path/to/t90.atk          # PowerShell: $env:T90_ATK="path\to\t90.atk"
+node tests/core.test.js                 # 34 checks, also writes build/tools_full.bin
+node tests/flash.test.js                # flash protocol against a simulated bootloader
+python tests/emu_tools_screen.py        # runs the patched UI in an emulator, saves screenshots to build/
+```
+
+## Credits
+
+- Hardware details: [Ralim/IronOS issue #2195](https://github.com/Ralim/IronOS/issues/2195).
+- USB bootloader protocol: [vshuraeff/atk-flash](https://github.com/vshuraeff/atk-flash) (MIT).
+- Earlier firmware analysis: [iamvaleriofantozzi/T90B](https://github.com/iamvaleriofantozzi/T90B).
+
+## License
+
+MIT for the code in this repository, see [LICENSE](LICENSE). `src/patch-data.json` contains small
+excerpts of the stock firmware (original bytes and the stock logo) needed to revert changes.

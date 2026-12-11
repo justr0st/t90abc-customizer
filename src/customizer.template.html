@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>T90ABC Customizer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#16181c; --panel:#1f2228; --line:#2e333b; --text:#e6e8eb; --muted:#9aa1ab; --accent:#ff8c18; --ok:#3fb950; --err:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:880px; margin:0 auto; padding:28px 20px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:26px; text-align:center; cursor:pointer; color:var(--muted); }
+  .drop.hover { border-color:var(--accent); color:var(--text); }
+  .status { margin-top:12px; padding:10px 12px; border-radius:8px; display:none; }
+  .status.ok { display:block; background:rgba(63,185,80,.12); border:1px solid rgba(63,185,80,.4); }
+  .status.err { display:block; background:rgba(248,81,73,.12); border:1px solid rgba(248,81,73,.45); }
+  .disabled { opacity:.45; pointer-events:none; }
+  .row { display:flex; align-items:center; gap:12px; margin:8px 0; flex-wrap:wrap; }
+  .row label.name { width:210px; }
+  .hint { color:var(--muted); font-size:12.5px; }
+  input[type=color] { width:44px; height:30px; border:1px solid var(--line); border-radius:6px; background:none; padding:0; cursor:pointer; }
+  code { background:#0d0f12; padding:1px 5px; border-radius:4px; font-size:12.5px; }
+  select, button { font:inherit; }
+  input[type=number] { background:#0d0f12; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; width:80px; }
+  select { background:#0d0f12; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px; }
+  button { background:var(--accent); color:#111; border:0; border-radius:8px; padding:9px 18px; font-weight:600; cursor:pointer; }
+  button.secondary { background:#2e333b; color:var(--text); font-weight:500; }
+  canvas { image-rendering:pixelated; border-radius:6px; border:1px solid var(--line); width:640px; max-width:100%; }
+  .warn { color:var(--muted); font-size:12.5px; border-left:3px solid var(--accent); padding-left:10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>T90ABC Customizer</h1>
+  <p class="sub">For the ALIENTEK T90, stock firmware V217. Runs entirely offline in your browser. Nothing is uploaded anywhere.</p>
+
+  <section>
+    <h2>1. Open your firmware</h2>
+    <div class="drop" id="drop">Drop <code>t90.atk</code> here, or click to choose it<input type="file" id="file" accept=".atk" hidden></div>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section>
+    <h2>Flash to the iron</h2>
+    <div class="row">
+      <button id="flashMod" type="button" disabled>Flash modified firmware</button>
+      <button class="secondary" id="flashFile" type="button">Flash an .atk file…</button><input type="file" id="flashPick" accept=".atk" hidden>
+    </div>
+    <div class="row"><progress id="flashBar" max="1" value="0" style="flex:1;height:14px"></progress><span class="hint" id="flashPct"></span></div>
+    <div class="hint" id="flashLog"></div>
+    <p class="warn">Put the iron in update mode first: hold <b>B</b>, plug it into this computer with a USB-C <i>data</i> cable, keep holding about 4 s until the screen shows update mode. Use Edge or Chrome. Your browser will ask you to pick the device (<code>ATK-T90</code>). Don't unplug while it writes. If anything goes wrong, nothing is lost: the bootloader stays intact, so enter update mode again and flash the stock <code>t90.atk</code>.</p>
+  </section>
+
+  <div id="editor" class="disabled">
+    <section>
+      <h2>Temperature readout</h2>
+      <div class="row">
+        <label class="name" for="snap">Snap to setpoint</label>
+        <select id="snap">
+          <option value="stock">Stock (±2 °C snap, others pulled 3 °C toward setpoint)</option>
+          <option value="0">Off: always show the real temperature</option>
+          <option value="1">Within ±1 °C</option>
+          <option value="2">Within ±2 °C</option>
+          <option value="3">Within ±3 °C</option>
+          <option value="5">Within ±5 °C</option>
+        </select>
+      </div>
+      <p class="hint">Only changes the number on the screen. The heater control loop uses its own reading and is not affected. The "temperature reached" beep follows the shown value, so it may sound slightly later.</p>
+    </section>
+
+    <section>
+      <h2>Readout smoothing</h2>
+      <div class="row">
+        <label class="name" for="smooth">How fast the number follows the tip</label>
+        <input type="range" id="smooth" min="1" max="16" step="1">
+        <span id="smoothVal" class="hint"></span>
+      </div>
+      <p class="hint">Each update mixes the new reading with the previous shown value. Stock is 6/16 new. Higher is faster but jumpier; 16/16 shows every raw reading.</p>
+    </section>
+
+    <section>
+      <h2>Boot and timeouts</h2>
+      <div class="row"><label class="name" for="boot">Logo pause after boot</label><input type="range" id="boot" min="0" max="24" step="1"><span id="bootVal" class="hint"></span></div>
+      <div class="row"><label class="name" for="tsp">Setpoint screen closes after</label><input type="range" id="tsp" min="20" max="240" step="10"><span id="tspVal" class="hint"></span></div>
+      <div class="row"><label class="name" for="tmenu">Menu and editors close after</label><input type="range" id="tmenu" min="40" max="240" step="10"><span id="tmenuVal" class="hint"></span></div>
+      <p class="hint">Times are counted in the firmware's 50 ms screen ticks, so they are approximate.</p>
+    </section>
+
+    <section>
+      <h2>Temperature range</h2>
+      <div class="row"><label class="name" for="tmin">Lowest setpoint</label><input type="number" id="tmin" min="50" max="200" step="10"> °C</div>
+      <div class="row"><label class="name" for="tmax">Highest setpoint</label><input type="number" id="tmax" min="300" max="450" step="10"> °C</div>
+      <div class="row"><label class="name" for="pstep">Preset editor step</label><input type="number" id="pstep" min="1" max="50" step="1"> °C</div>
+      <p class="hint">Applies to the setpoint screen and the Temp Preset editor. The maximum cannot go above the stock 450 °C. The setpoint screen step is already in the menu (2. Temp Step).</p>
+    </section>
+
+    <section>
+      <h2>Version screen text</h2>
+      <div class="row"><label class="name" for="ver">Text on 16. Ver Info</label><input type="text" id="ver" maxlength="40" style="flex:1;min-width:220px;background:#0d0f12;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px"></div>
+      <div class="row"><button class="secondary" id="verReset" type="button">Reset to stock</button><span class="hint" id="verInfo"></span></div>
+      <p class="hint">Plain ASCII. Use <code>{model}</code> for the A/B/C letter and <code>{version}</code> for the version number; <code>{version}</code> needs <code>{model}</code> somewhere before it. Stock text is <code>T90{model}  V:{version}</code>.</p>
+    </section>
+
+    <section>
+      <h2>Boot logo</h2>
+      <div class="row"><input type="file" id="logoFile" accept="image/*" hidden><button class="secondary" id="logoPick" type="button">Choose image…</button>
+        <select id="logoFit"><option value="contain">Fit (keep whole image)</option><option value="cover">Fill (crop edges)</option><option value="stretch">Stretch</option></select>
+        <button class="secondary" id="logoReset" type="button">Stock logo</button></div>
+      <canvas id="logoCanvas" width="160" height="40"></canvas>
+      <p class="hint">160 × 40 pixels, shown on black. Any image is scaled to fit.</p>
+    </section>
+
+    <section>
+      <h2>Tools screen (spirit level + debug)</h2>
+      <div class="row"><label class="name" for="tools">Replace 16. Ver Info with Tools</label><select id="tools"><option value="0">No (stock)</option><option value="1">Yes</option></select></div>
+      <p class="hint">Adds about 1.8 KB of new code in unused flash. The menu entry becomes <code>16.Tools</code> (English menu; other languages keep their label). Inside: <b>A</b> switches pages (Version → Level → Debug), <b>hold A</b> on the Level page sets the current position as vertical, <b>B</b> goes back to the menu. Level is a plumb indicator for jobs like heat inserts: it shows how far the tip is from pointing straight down (0.1° steps, green within 0.5°), with a target that shows which way it leans. Auto-rotation is paused while it is open. Debug shows tip temperature, setpoint, raw ADC, cold-junction temperature, input voltage and current, PWM, tip resistance, fault flags and raw accelerometer values.</p>
+    </section>
+
+    <section>
+      <h2>Auto-rotation</h2>
+      <div class="row">
+        <label class="name" for="rot">Accelerometer axes</label>
+        <select id="rot">
+          <option value="stock">Stock</option>
+          <option value="swapped">Swapped (fixes a 90° shifted flip point)</option>
+        </select>
+      </div>
+      <p class="hint">The firmware picks the axis order from the hardware version stored on your iron. If auto-rotation flips at the wrong angle, choose Swapped. This only matters when the rotation setting is on Auto.</p>
+    </section>
+
+    <section>
+      <h2>Screen colors</h2>
+      <div id="colors"></div>
+      <div class="row"><button class="secondary" id="resetColors" type="button">Reset colors to stock</button></div>
+      <p class="hint">The screen uses 16-bit color (RGB565), so your pick is rounded to the nearest color it can show. Icons, the boot logo and other pictures keep their own colors.</p>
+      <canvas id="preview" width="160" height="40"></canvas>
+      <p class="hint">Rough preview of the main screen, not pixel-exact.</p>
+    </section>
+
+    <section>
+      <h2>Save</h2>
+      <div class="row">
+        <button id="save" type="button">Save modified .atk</button>
+        <button class="secondary" id="cfgExport" type="button">Export settings</button>
+        <button class="secondary" id="cfgImport" type="button">Import settings…</button><input type="file" id="cfgFile" accept=".json,application/json" hidden>
+        <span class="hint" id="summary"></span>
+      </div>
+      <p class="warn">Flashing modified firmware is at your own risk. Keep your stock <code>t90.atk</code>. The updater never overwrites the bootloader, so if the iron misbehaves: hold B while plugging in USB to enter update mode, then flash the stock file again.</p>
+    </section>
+  </div>
+</main>
+
+<script id="core">
+// ---- Core logic (no DOM). Patch data generated from analysis of stock V217. ----
+const DATA = /*DATA*/null;
+const MAGIC = [0x08,0x02,0x0A,0x01,0xA0,0x20];
+const HDR = 13;
+const COLOR_KEYS = [
+  {key:'0xfc63', name:'Main temperature, headers, highlights'},
+  {key:'0x4dc',  name:'Setpoint, values, power bar'},
+  {key:'0x2945', name:'Side panels and pill backgrounds'},
+  {key:'0xc638', name:'Small labels and outlines'},
+];
+
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(buf) { let c = 0xFFFFFFFF; for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+function parseAtk(bytes) {
+  if (bytes.length < HDR || MAGIC.some((m, i) => bytes[i] !== m)) throw new Error('This is not a T90 .atk file (wrong header).');
+  const size = bytes[6] | (bytes[7] << 8) | (bytes[8] << 16) | (bytes[9] << 24);
+  if (size !== bytes.length - HDR) throw new Error('The file is truncated or corrupted (size in header does not match).');
+  const payload = new Uint8Array(size);
+  for (let i = 0; i < size; i++) payload[i] = bytes[HDR + i] ^ 0xFF;
+  return { header: bytes.slice(0, HDR), payload };
+}
+function buildAtk(header, payload) {
+  const out = new Uint8Array(HDR + payload.length);
+  out.set(header, 0);
+  out[6] = payload.length & 0xFF; out[7] = (payload.length >> 8) & 0xFF; out[8] = (payload.length >> 16) & 0xFF; out[9] = (payload.length >>> 24) & 0xFF;
+  for (let i = 0; i < payload.length; i++) out[HDR + i] = payload[i] ^ 0xFF;
+  return out;
+}
+
+const u16 = (p, o) => p[o] | (p[o + 1] << 8);
+function put16(p, o, v) { p[o] = v & 0xFF; p[o + 1] = (v >> 8) & 0xFF; }
+function isMovw(p, o) { return (u16(p, o) & 0xFBF0) === 0xF240 && (u16(p, o + 2) & 0x8000) === 0; }
+function movwImm(p, o) { const h1 = u16(p, o), h2 = u16(p, o + 2); return ((h1 & 0xF) << 12) | (((h1 >> 10) & 1) << 11) | (((h2 >> 12) & 7) << 8) | (h2 & 0xFF); }
+function setMovwImm(p, o, imm) {
+  const h1 = u16(p, o), h2 = u16(p, o + 2);
+  put16(p, o, (h1 & 0xFBF0) | ((imm >> 12) & 0xF) | (((imm >> 11) & 1) << 10));
+  put16(p, o + 2, (h2 & 0x0F00) | (((imm >> 8) & 7) << 12) | (imm & 0xFF));
+}
+function snapBytes(n) { // adds r1,r0,#n ; cmp r1,#2n ; bhi +0 ; mov r4,r6
+  const h = [0x1C01 | (n << 6), 0x2900 | (2 * n), 0xD800, 0x4634];
+  const b = new Uint8Array(8); h.forEach((v, i) => put16(b, 2 * i, v)); return b;
+}
+const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+function readSnap(p) {
+  const cur = hex(p.slice(DATA.snap, DATA.snap + 8));
+  if (cur === DATA.snap_stock) return 'stock';
+  for (let n = 0; n <= 7; n++) if (cur === hex(snapBytes(n))) return String(n);
+  return null;
+}
+
+// Checks the file is stock V217, or V217 changed only by this tool. Returns the current settings.
+let TOOLS_BLOB = null;
+function inspect(full) {
+  TOOLS_BLOB = TOOLS_BLOB || b64(DATA.tools.blob);
+  let tools = false;
+  if (full.length === DATA.tools.cave + TOOLS_BLOB.length) {
+    if (!eqb(full.slice(DATA.tools.cave), TOOLS_BLOB) || full.slice(DATA.size, DATA.tools.cave).some(x => x !== 0xFF)) throw new Error('Unsupported firmware: unknown extra code at the end.');
+    tools = true;
+  } else if (full.length !== DATA.size) throw new Error('Unsupported firmware: this tool only knows stock V217 (size differs).');
+  const payload = full.slice(0, DATA.size);
+  for (const [o, st, nw] of DATA.tools.patches) { const cur = hex(payload.slice(o, o + st.length / 2)); if (cur !== (tools ? nw : st)) throw new Error('Tools screen patch is inconsistent; start from the stock file.'); }
+  const m = payload.slice();
+  for (const [o, st] of DATA.tools.patches) m.fill(0, o, o + st.length / 2);
+  for (const k in DATA.sites) for (const o of DATA.sites[k]) { if (!isMovw(payload, o)) throw new Error('Unsupported firmware: code at a patch location is different from V217.'); m.fill(0, o, o + 4); }
+  for (const o of DATA.table_c638) m.fill(0, o, o + 2);
+  m.fill(0, DATA.snap, DATA.snap + 8);
+  m.fill(0, DATA.rot, DATA.rot + 2);
+  for (const k in DATA.regions) for (const [o, l] of spansOf(k)) m.fill(0, o, o + l);
+  if (crc32(m) !== DATA.masked_crc) throw new Error('Unsupported firmware: this is not V217, or it was changed by something other than this tool.');
+  const snap = readSnap(payload);
+  const rc = hex(payload.slice(DATA.rot, DATA.rot + 2));
+  const rot = rc === DATA.rot_stock ? 'stock' : rc === DATA.rot_swapped ? 'swapped' : null;
+  if (rot === null) throw new Error('The auto-rotation code has unknown contents.');
+  if (snap === null) throw new Error('The temperature-readout code has unknown contents.');
+  const colors = {};
+  for (const k in DATA.sites) {
+    const vals = new Set(DATA.sites[k].map(o => movwImm(payload, o)));
+    if (k === '0xc638') DATA.table_c638.forEach(o => vals.add(u16(payload, o)));
+    if (vals.size !== 1) throw new Error('Color slots are inconsistent; start from the stock file.');
+    colors[k] = [...vals][0];
+  }
+  const extra = {};
+  for (const k in OPTS) { const v = OPTS[k].dec(readRegion(payload, k)); if (v === undefined || (v === null && !['ver', 'logo'].includes(k))) throw new Error('Unrecognized contents in the "' + k + '" area; start from the stock file.'); extra[k] = v; }
+  return { snap, rot, colors, tools, ...extra, stock: !tools && crc32(payload) === DATA.stock_crc };
+}
+
+function applyMods(full, opts) {
+  const p = full.slice(0, DATA.size);
+  for (const [o, st, nw] of DATA.tools.patches) { const h = opts.tools ? nw : st; for (let i = 0; i < h.length / 2; i++) p[o + i] = parseInt(h.substr(2 * i, 2), 16); }
+  if (opts.snap === 'stock') { for (let i = 0; i < 8; i++) p[DATA.snap + i] = parseInt(DATA.snap_stock.substr(2 * i, 2), 16); }
+  else { const n = Number(opts.snap); if (!(n >= 0 && n <= 7)) throw new Error('Bad snap value'); p.set(snapBytes(n), DATA.snap); }
+  const rb = opts.rot === 'swapped' ? DATA.rot_swapped : DATA.rot_stock;
+  if (opts.rot !== undefined && opts.rot !== 'stock' && opts.rot !== 'swapped') throw new Error('Bad rotation value');
+  p[DATA.rot] = parseInt(rb.substr(0, 2), 16); p[DATA.rot + 1] = parseInt(rb.substr(2, 2), 16);
+  for (const k in OPTS) writeRegion(p, k, OPTS[k].enc(opts[k] === undefined ? STOCKVAL[k] : opts[k]));
+  for (const k in DATA.sites) {
+    const v = opts.colors[k]; if (!(v >= 0 && v <= 0xFFFF)) throw new Error('Bad color');
+    for (const o of DATA.sites[k]) setMovwImm(p, o, v);
+    if (k === '0xc638') DATA.table_c638.forEach(o => put16(p, o, v));
+  }
+  if (!opts.tools) return p;
+  TOOLS_BLOB = TOOLS_BLOB || b64(DATA.tools.blob);
+  const out = new Uint8Array(DATA.tools.cave + TOOLS_BLOB.length).fill(0xFF);
+  out.set(p, 0); out.set(TOOLS_BLOB, DATA.tools.cave); return out;
+}
+
+// ---- generic option regions ----
+const b64 = s => typeof atob === 'function' ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : new Uint8Array(Buffer.from(s, 'base64'));
+const STOCK = {}; for (const k in DATA.stock_b64) STOCK[k] = b64(DATA.stock_b64[k]);
+const spansOf = k => Array.isArray(DATA.regions[k][0]) ? DATA.regions[k] : [DATA.regions[k]];
+function readRegion(p, k) { const parts = spansOf(k).map(([o, l]) => p.slice(o, o + l)); const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let i = 0; for (const x of parts) { out.set(x, i); i += x.length; } return out; }
+function writeRegion(p, k, bytes) { let i = 0; for (const [o, l] of spansOf(k)) { p.set(bytes.slice(i, i + l), o); i += l; } }
+const eqb = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const STOCKVAL = { smooth: 6, boot: 0x18, min: 80, max: 450, pstep: 10, tsp: 0x32, tmenu: 0x64, ver: null, logo: null };
+// low-byte immediate (movs/cmp/adds/subs Rd,#imm8, cmp r1,#imm8)
+function encLow(k, v) { if (!(v >= 0 && v <= 255 && Number.isInteger(v))) throw new Error('Bad value for ' + k); const b = STOCK[k].slice(); for (let i = 0; i < b.length; i += 2) b[i] = v; return b; }
+function decLow(k, cur) { const v = cur[0]; return eqb(cur, encLow(k, v)) ? v : null; }
+// Thumb-2 modified immediate (mov.w / cmp.w)
+function imm12For(v) { if (v >= 0 && v <= 255) return v; if (v % 2 === 0 && v >= 256 && v <= 510) return 0xF80 | ((v >> 1) & 0x7F); throw new Error('Value cannot be encoded: ' + v); }
+function encMax(v) { const b = STOCK.max.slice(), i12 = imm12For(v); for (let i = 0; i < b.length; i += 4) { let h1 = b[i] | (b[i + 1] << 8), h2 = b[i + 2] | (b[i + 3] << 8); h1 = (h1 & ~0x0400) | (((i12 >> 11) & 1) << 10); h2 = (h2 & ~0x70FF) | (((i12 >> 8) & 7) << 12) | (i12 & 0xFF); b[i] = h1 & 255; b[i + 1] = h1 >> 8; b[i + 2] = h2 & 255; b[i + 3] = h2 >> 8; } return b; }
+function decMax(cur) { const h1 = cur[0] | (cur[1] << 8), h2 = cur[2] | (cur[3] << 8); const i12 = (((h1 >> 10) & 1) << 11) | (((h2 >> 12) & 7) << 8) | (h2 & 0xFF); const v = i12 < 256 ? i12 : (((i12 & 0x7F) | 0x80) << 1); try { return eqb(cur, encMax(v)) ? v : null; } catch (e) { return null; } }
+function encSmooth(w) { if (w === 6) return STOCK.smooth.slice(); if (!(w >= 1 && w <= 16 && Number.isInteger(w))) throw new Error('Bad smoothing'); const h = [0x2000 | w, 0x4360, 0x2100 | (16 - w), 0x4369, 0x1840, 0x1104, 0xBF00, 0xBF00]; const b = new Uint8Array(16); h.forEach((v, i) => put16(b, 2 * i, v)); return b; }
+function decSmooth(cur) { for (let w = 1; w <= 16; w++) if (eqb(cur, encSmooth(w))) return w; return null; }
+// version text: tokens {model} -> %s, {version} -> %1d.%1d.%1d
+function verToFormat(t) {
+  if (!/^[\x20-\x7e]*$/.test(t)) throw new Error('Version text: use plain ASCII characters only.');
+  const im = t.indexOf('{model}'), iv = t.indexOf('{version}');
+  if (t.split('{model}').length > 2 || t.split('{version}').length > 2) throw new Error('Version text: use each token at most once.');
+  if (iv >= 0 && !(im >= 0 && im < iv)) throw new Error('Version text: {version} needs {model} before it.');
+  const f = t.replace(/%/g, '%%').replace('{model}', '%s').replace('{version}', '%1d.%1d.%1d');
+  if (f.length > 23) throw new Error('Version text is too long (' + f.length + ' of 23 bytes after expanding tokens).');
+  return f;
+}
+function formatToVer(f) { return f.replace('%1d.%1d.%1d', '{version}').replace('%s', '{model}').replace(/%%/g, '%'); }
+function encVer(t) { if (t === null) return STOCK.ver.slice(); const f = verToFormat(t), b = new Uint8Array(24); for (let i = 0; i < f.length; i++) b[i] = f.charCodeAt(i); return b; }
+function decVer(cur) { if (eqb(cur, STOCK.ver)) return null; let s = ''; for (const c of cur) { if (!c) break; s += String.fromCharCode(c); } const t = formatToVer(s); try { return eqb(encVer(t), cur) ? t : undefined; } catch (e) { return undefined; } }
+const OPTS = {
+  smooth: { enc: encSmooth, dec: decSmooth },
+  boot: { enc: v => { if (!(v >= 0 && v <= 0x18)) throw new Error('Bad boot pause'); return Uint8Array.of(v, 0x29); }, dec: c => (c[1] === 0x29 && c[0] <= 0x18) ? c[0] : null },
+  min: { enc: v => { if (!(v >= 50 && v <= 200)) throw new Error('Lowest setpoint must be 50 to 200 °C'); return encLow('min', v); }, dec: c => decLow('min', c) },
+  max: { enc: v => { if (!(v >= 300 && v <= 450 && v % 2 === 0)) throw new Error('Highest setpoint must be an even number from 300 to 450 °C'); return encMax(v); }, dec: decMax },
+  pstep: { enc: v => { if (!(v >= 1 && v <= 50)) throw new Error('Preset step must be 1 to 50 °C'); return encLow('pstep', v); }, dec: c => decLow('pstep', c) },
+  tsp: { enc: v => { if (!(v >= 10 && v <= 250)) throw new Error('Bad setpoint timeout'); return encLow('tsp', v); }, dec: c => decLow('tsp', c) },
+  tmenu: { enc: v => { if (!(v >= 20 && v <= 250)) throw new Error('Bad menu timeout'); return encLow('tmenu', v); }, dec: c => decLow('tmenu', c) },
+  ver: { enc: encVer, dec: decVer },
+  logo: { enc: v => { if (v === null) return STOCK.logo.slice(); if (v.length !== 12800) throw new Error('Bad logo'); return v; }, dec: c => eqb(c, STOCK.logo) ? null : c },
+};
+
+const rgbTo565 = (r, g, b) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+function c565ToHex(c) {
+  const r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+  const to = (v, bits) => Math.round(v * 255 / ((1 << bits) - 1)).toString(16).padStart(2, '0');
+  return '#' + to(r, 5) + to(g, 6) + to(b, 5);
+}
+function hexTo565(h) { return rgbTo565(parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)); }
+
+// ---- USB flashing (bootloader protocol as implemented by the open-source atk-flash tool) ----
+// 64-byte HID reports: [addr, fn, seq, len, data..., chk]; host addr 0xAF, device 0xDF; all frame bytes sum to 0 mod 256.
+const USB_VID = 0x19F5, USB_PID = 0x3245;
+const FN = { INFO: 0x10, FWINFO: 0x11, START: 0x12, DATA: 0x13, END: 0x14, BOOT: 0x15 };
+function buildFrame(fn, seq, data) {
+  const f = new Uint8Array(64), n = data ? data.length : 0;
+  f[0] = 0xAF; f[1] = fn; f[2] = seq & 0xFF; f[3] = n; if (n) f.set(data, 4);
+  let s = 0; for (let i = 0; i < 4 + n; i++) s = (s + f[i]) & 0xFF;
+  f[4 + n] = (256 - s) & 0xFF; return f;
+}
+function frameOk(r) {
+  if (!r || r.length < 6) return false; const n = r[3]; if (5 + n > r.length) return false;
+  let s = 0; for (let i = 0; i < 5 + n; i++) s = (s + r[i]) & 0xFF; return s === 0;
+}
+// io = { send(Uint8Array64): Promise, recv(timeoutMs): Promise<Uint8Array|null>, drain(): void }
+async function exchange(io, fn, seq, data, timeout) {
+  io.drain();
+  await io.send(buildFrame(fn, seq, data));
+  const until = Date.now() + timeout;
+  for (;;) {
+    const left = until - Date.now(); if (left <= 0) return null;
+    const r = await io.recv(left); if (!r) return null;
+    if (!frameOk(r) || r[0] !== 0xDF || r[1] !== fn) continue;      // ignore unrelated frames
+    if (fn !== FN.INFO && r[3] >= 1 && r[4] === 2) continue;          // "task running": keep waiting
+    return r;
+  }
+}
+async function flashAtk(io, atk, progress, log) {
+  const { payload } = parseAtk(atk);                // validates header and size
+  if (payload.length < 1024) throw new Error('Image is too small.');
+  const sp = (payload[0] | (payload[1] << 8) | (payload[2] << 16) | (payload[3] << 24)) >>> 0;
+  const rv = (payload[4] | (payload[5] << 8) | (payload[6] << 16) | (payload[7] << 24)) >>> 0;
+  if (sp < 0x20000000 || sp > 0x20006000 || rv < 0x08005000 || rv >= 0x0801F000) throw new Error('Image does not look like T90 application firmware (bad vector table).');
+  const ok = (r, fn) => r && r[1] === fn && r[3] >= 1 && r[4] === 0;
+  const res = r => r && r[3] >= 1 ? '0x' + r[4].toString(16).padStart(2, '0') : 'no reply';
+  let r = await exchange(io, FN.INFO, 0, null, 1500);
+  if (!r) throw new Error('The iron did not answer. Is it in update mode? Nothing was written.');
+  log('Bootloader answered.');
+  r = await exchange(io, FN.FWINFO, 0, atk.slice(0, 13), 1000);
+  if (!ok(r, FN.FWINFO)) throw new Error('Iron refused the firmware header (' + res(r) + '). Nothing was written.');
+  r = await exchange(io, FN.START, 0, null, 8000);
+  if (!ok(r, FN.START)) throw new Error('Iron refused to start the update (' + res(r) + '). Nothing was written.');
+  log('Erased, writing…');
+  const chunk = atk[5] >= 1 && atk[5] <= 58 ? atk[5] : 32;
+  let off = 13, seq = 0;
+  while (off < atk.length) {
+    const piece = atk.slice(off, Math.min(off + chunk, atk.length));
+    let tries = 0;
+    do { r = await exchange(io, FN.DATA, seq, piece, 1000); } while (r && r[3] >= 1 && r[4] !== 0 && ++tries < 3);   // retry only after an explicit rejection
+    if (!ok(r, FN.DATA)) throw new Error(`Write failed at byte ${off - 13} (${res(r)}). The update was not finished: enter update mode again and flash again (stock or modded).`);
+    off += piece.length; seq = (seq + 1) & 0xFF;
+    progress((off - 13) / (atk.length - 13));
+  }
+  r = await exchange(io, FN.END, 0, null, 3000);
+  if (r && r[3] >= 1 && r[4] !== 0) throw new Error('Iron rejected the end of the update (' + res(r) + '). Enter update mode again and flash again.');
+  r = await exchange(io, FN.BOOT, 0, null, 1500);
+  if (r && r[3] >= 1 && r[4] !== 0) throw new Error('Iron rejected the final step (' + res(r) + '). Enter update mode again and flash again.');
+  return r ? 'confirmed' : 'unconfirmed';
+}
+
+// ---- settings file (export / import) ----
+const CFG_KEYS = ['snap', 'rot', 'tools', 'smooth', 'boot', 'min', 'max', 'pstep', 'tsp', 'tmenu', 'ver'];
+const toB64 = u8 => { if (typeof btoa === 'function') { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); } return Buffer.from(u8).toString('base64'); };
+function exportConfig(st) {
+  const c = { app: 'T90ABC Customizer', format: 1, firmware: 'V217' };
+  for (const k of CFG_KEYS) c[k] = st[k];
+  c.colors = {}; for (const k in st.colors) c.colors[k] = st.colors[k];
+  c.logo = st.logo ? toB64(st.logo) : null;
+  return JSON.stringify(c, null, 2);
+}
+// Returns a full settings object; throws with a readable message if anything is wrong.
+function importConfig(text, payload) {
+  let c; try { c = JSON.parse(text); } catch (e) { throw new Error('This is not a settings file (not valid JSON).'); }
+  if (!c || !['T90ABC Customizer', 'T90 Firmware Modder'].includes(c.app) || c.format !== 1) throw new Error('This is not a T90ABC Customizer settings file.');
+  if (c.firmware !== 'V217') throw new Error('Settings are for firmware ' + c.firmware + ', this tool supports V217.');
+  const st = { colors: {} };
+  for (const k of CFG_KEYS) st[k] = c[k] === undefined ? (k === 'snap' ? 'stock' : k === 'rot' ? 'stock' : k === 'tools' ? false : STOCKVAL[k]) : c[k];
+  if (typeof st.snap !== 'string' || typeof st.rot !== 'string' || typeof st.tools !== 'boolean') throw new Error('Settings file has invalid values.');
+  for (const k of ['0xfc63', '0x4dc', '0x2945', '0xc638']) { const v = c.colors && c.colors[k] !== undefined ? c.colors[k] : parseInt(k, 16); if (!Number.isInteger(v) || v < 0 || v > 0xFFFF) throw new Error('Settings file has an invalid color.'); st.colors[k] = v; }
+  st.logo = null;
+  if (c.logo) { try { st.logo = b64(c.logo); } catch (e) { throw new Error('Settings file has a damaged logo.'); } if (st.logo.length !== 12800) throw new Error('Settings file has a logo of the wrong size.'); }
+  applyMods(payload, st);   // full validation: throws on any out-of-range value
+  return st;
+}
+
+if (typeof module !== 'undefined') module.exports = { flashAtk, buildFrame, frameOk, FN, exportConfig, importConfig, STOCK, STOCKVAL, verToFormat, DATA, parseAtk, buildAtk, inspect, applyMods, snapBytes, hexTo565, c565ToHex, crc32 };
+</script>
+
+<script>
+// ---- UI ----
+let loaded = null; // {header, payload, name}
+const $ = id => document.getElementById(id);
+const state = { snap: '1', rot: 'stock', tools: false, colors: {}, ...STOCKVAL };
+
+function setStatus(kind, html) { const s = $('status'); s.className = 'status ' + kind; s.innerHTML = html; }
+
+function buildColorRows() {
+  const box = $('colors'); box.innerHTML = '';
+  for (const c of COLOR_KEYS) {
+    const row = document.createElement('div'); row.className = 'row';
+    row.innerHTML = `<label class="name">${c.name}</label><input type="color" data-key="${c.key}"><span class="hint" data-val="${c.key}"></span>`;
+    box.appendChild(row);
+    row.querySelector('input').addEventListener('input', e => { state.colors[c.key] = hexTo565(e.target.value); refresh(); });
+  }
+}
+function refresh() {
+  for (const c of COLOR_KEYS) {
+    const v = state.colors[c.key]; if (v === undefined) continue;
+    const inp = document.querySelector(`input[data-key="${c.key}"]`);
+    const shown = c565ToHex(v);
+    if (hexTo565(inp.value) !== v) inp.value = shown;
+    document.querySelector(`[data-val="${c.key}"]`).textContent = `${shown.toUpperCase()}  (0x${v.toString(16).toUpperCase().padStart(4, '0')})` + (v === parseInt(c.key, 16) ? '  stock' : '');
+  }
+  $('snap').value = state.snap;
+  $('rot').value = state.rot;
+  $('tools').value = state.tools ? '1' : '0';
+  $('smooth').value = state.smooth; $('smoothVal').textContent = state.smooth + '/16 new' + (state.smooth === 6 ? '  (stock)' : '');
+  $('boot').value = state.boot; $('bootVal').textContent = '≈ ' + ((state.boot + 1) * 0.05).toFixed(2) + ' s' + (state.boot === 0x18 ? '  (stock)' : '');
+  $('tsp').value = state.tsp; $('tspVal').textContent = '≈ ' + (state.tsp * 0.05).toFixed(1) + ' s' + (state.tsp === 0x32 ? '  (stock)' : '');
+  $('tmenu').value = state.tmenu; $('tmenuVal').textContent = '≈ ' + (state.tmenu * 0.05).toFixed(1) + ' s' + (state.tmenu === 0x64 ? '  (stock)' : '');
+  if (document.activeElement !== $('tmin')) $('tmin').value = state.min;
+  if (document.activeElement !== $('tmax')) $('tmax').value = state.max;
+  if (document.activeElement !== $('pstep')) $('pstep').value = state.pstep;
+  const vt = state.ver === null ? 'T90{model}  V:{version}' : state.ver;
+  if (document.activeElement !== $('ver')) $('ver').value = vt;
+  try { const f = state.ver === null ? 'stock' : verToFormat(state.ver); $('verInfo').textContent = state.ver === null ? 'stock text' : f.length + ' of 23 bytes used'; } catch (e) { $('verInfo').textContent = e.message; }
+  drawLogo();
+  drawPreview();
+  const changed = COLOR_KEYS.filter(c => state.colors[c.key] !== parseInt(c.key, 16)).length;
+  $('summary').textContent = `Readout: ${state.snap === 'stock' ? 'stock' : state.snap === '0' ? 'real temperature' : 'snap ±' + state.snap + ' °C'}; rotation: ${state.rot}; tools screen: ${state.tools ? 'yes' : 'no'}; colors changed: ${changed} of 4`;
+}
+function drawLogo() {
+  const g = $('logoCanvas').getContext('2d'), img = g.createImageData(160, 40), src = state.logo || STOCK.logo;
+  for (let i = 0; i < 6400; i++) { const v = src[2 * i] | (src[2 * i + 1] << 8); img.data[4 * i] = ((v >> 11) & 31) * 255 / 31; img.data[4 * i + 1] = ((v >> 5) & 63) * 255 / 63; img.data[4 * i + 2] = (v & 31) * 255 / 31; img.data[4 * i + 3] = 255; }
+  g.putImageData(img, 0, 0);
+}
+let logoImg = null;
+function renderLogo() {
+  if (!logoImg) return;
+  const c = document.createElement('canvas'); c.width = 160; c.height = 40; const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(0, 0, 160, 40); g.imageSmoothingQuality = 'high';
+  const fit = $('logoFit').value, iw = logoImg.naturalWidth, ih = logoImg.naturalHeight;
+  if (fit === 'stretch') g.drawImage(logoImg, 0, 0, 160, 40);
+  else { const s = fit === 'contain' ? Math.min(160 / iw, 40 / ih) : Math.max(160 / iw, 40 / ih); const w = iw * s, h = ih * s; g.drawImage(logoImg, (160 - w) / 2, (40 - h) / 2, w, h); }
+  const d = g.getImageData(0, 0, 160, 40).data, out = new Uint8Array(12800);
+  for (let i = 0; i < 6400; i++) { const a = d[4 * i + 3] / 255; const v = rgbTo565(d[4 * i] * a, d[4 * i + 1] * a, d[4 * i + 2] * a); out[2 * i] = v & 255; out[2 * i + 1] = v >> 8; }
+  state.logo = out; refresh();
+}
+function drawPreview() {
+  const cv = $('preview'), g = cv.getContext('2d');
+  const C = k => c565ToHex(state.colors[k] ?? parseInt(k, 16));
+  g.fillStyle = '#000'; g.fillRect(0, 0, 160, 40);
+  g.fillStyle = C('0x2945'); g.fillRect(0, 0, 37, 40);
+  g.font = 'bold 7px sans-serif'; g.fillStyle = C('0xc638'); g.fillText('SET', 10, 9);
+  g.font = 'bold 12px sans-serif'; g.fillStyle = C('0x4dc'); g.fillText('350', 6, 24);
+  g.font = 'bold 7px sans-serif';
+  ['1', '2', '3'].forEach((t, i) => { g.fillStyle = i === 0 ? C('0x4dc') : C('0xc638'); g.fillText(t, 6 + i * 11, 37); });
+  g.font = 'bold 24px sans-serif'; g.fillStyle = C('0xfc63'); g.fillText('348', 42, 27);
+  g.font = 'bold 9px sans-serif'; g.fillText('°C', 106, 27);
+  g.strokeStyle = C('0xc638'); g.lineWidth = 1; g.strokeRect(39.5, 32.5, 83, 7);
+  g.fillStyle = C('0x4dc'); g.fillRect(41, 34, 30, 4);
+  ['20V', '2.1A', '42W'].forEach((t, i) => {
+    g.fillStyle = C('0x2945'); g.beginPath(); g.roundRect ? g.roundRect(125, 1 + i * 13, 35, 12, 5) : g.rect(125, 1 + i * 13, 35, 12); g.fill();
+    g.fillStyle = C('0xc638'); g.font = '7px sans-serif'; g.fillText(t, 131, 10 + i * 13);
+  });
+}
+
+async function openFile(f) {
+  try {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const { header, payload } = parseAtk(bytes);
+    const info = inspect(payload);
+    loaded = { header, payload, name: f.name };
+    for (const k in STOCKVAL) state[k] = info[k];
+    state.snap = info.snap; state.rot = info.rot; state.tools = info.tools; state.colors = { ...info.colors };
+    if (info.stock) state.snap = '1';
+    logoImg = null;
+    $('editor').classList.remove('disabled'); $('flashMod').disabled = flashing;
+    setStatus('ok', `<b>${f.name}</b>: ${info.stock ? 'stock V217, recognized.' : 'V217 with earlier changes from this tool; its current settings are loaded.'}`);
+    refresh();
+  } catch (e) {
+    loaded = null; $('editor').classList.add('disabled'); $('flashMod').disabled = true;
+    setStatus('err', e.message);
+  }
+}
+
+$('drop').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => e.target.files[0] && openFile(e.target.files[0]));
+['dragover', 'dragenter'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('hover'); }));
+['dragleave', 'drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('hover'); }));
+$('drop').addEventListener('drop', e => e.dataTransfer.files[0] && openFile(e.dataTransfer.files[0]));
+$('snap').addEventListener('change', e => { state.snap = e.target.value; refresh(); });
+$('rot').addEventListener('change', e => { state.rot = e.target.value; refresh(); });
+$('tools').addEventListener('change', e => { state.tools = e.target.value === '1'; refresh(); });
+for (const id of ['smooth', 'boot', 'tsp', 'tmenu']) $(id).addEventListener('input', e => { state[id] = Number(e.target.value); refresh(); });
+for (const id of ['tmin', 'tmax', 'pstep']) $(id).addEventListener('change', e => { state[id === 'tmin' ? 'min' : id === 'tmax' ? 'max' : 'pstep'] = Math.round(Number(e.target.value)); refresh(); });
+$('ver').addEventListener('input', e => { state.ver = e.target.value === 'T90{model}  V:{version}' ? null : e.target.value; refresh(); });
+$('verReset').addEventListener('click', () => { state.ver = null; $('ver').value = 'T90{model}  V:{version}'; refresh(); });
+$('logoPick').addEventListener('click', () => $('logoFile').click());
+$('logoFile').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { logoImg = im; renderLogo(); }; im.src = URL.createObjectURL(f); });
+$('logoFit').addEventListener('change', renderLogo);
+$('logoReset').addEventListener('click', () => { logoImg = null; state.logo = null; $('logoFile').value = ''; refresh(); });
+$('resetColors').addEventListener('click', () => { COLOR_KEYS.forEach(c => state.colors[c.key] = parseInt(c.key, 16)); refresh(); });
+function download(data, name, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('cfgExport').addEventListener('click', () => download(exportConfig(state), 't90_mod_settings.json', 'application/json'));
+$('cfgImport').addEventListener('click', () => $('cfgFile').click());
+$('cfgFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !loaded) return;
+  try {
+    const st = importConfig(await f.text(), loaded.payload);
+    Object.assign(state, st); logoImg = null; $('ver').value = '';
+    setStatus('ok', `Settings loaded from <b>${f.name}</b>. Check them below, then save the .atk.`);
+    refresh();
+  } catch (err) { setStatus('err', 'Could not import settings: ' + err.message); }
+});
+// ---- WebHID glue ----
+function webhidIO(dev) {
+  const q = []; let waiter = null;
+  dev.addEventListener('inputreport', e => {
+    const u = new Uint8Array(e.data.buffer, e.data.byteOffset, e.data.byteLength).slice();
+    if (waiter) { const w = waiter; waiter = null; w(u); } else q.push(u);
+  });
+  return {
+    send: f => dev.sendReport(0, f),
+    drain: () => { q.length = 0; },
+    recv: t => q.length ? Promise.resolve(q.shift()) : new Promise(res => { const id = setTimeout(() => { waiter = null; res(null); }, t); waiter = u => { clearTimeout(id); res(u); }; }),
+  };
+}
+let flashing = false;
+function flog(msg, err) { const el = $('flashLog'); el.innerHTML = msg; el.style.color = err ? 'var(--err)' : ''; }
+async function doFlash(atk, label) {
+  if (flashing) return;
+  if (!('hid' in navigator)) { flog('This browser cannot talk to USB devices. Open this file in Microsoft Edge or Google Chrome.', true); return; }
+  try { parseAtk(atk); } catch (e) { flog(e.message, true); return; }
+  let dev;
+  try {
+    const devs = await navigator.hid.requestDevice({ filters: [{ vendorId: USB_VID, productId: USB_PID }] });
+    dev = devs[0]; if (!dev) { flog('No device picked. Put the iron in update mode and try again.', true); return; }
+    if (!dev.opened) await dev.open();
+  } catch (e) { flog('Could not open the iron: ' + e.message, true); return; }
+  flashing = true; $('flashMod').disabled = $('flashFile').disabled = true;
+  $('flashBar').value = 0; $('flashPct').textContent = '';
+  const t0 = Date.now();
+  try {
+    const r = await flashAtk(webhidIO(dev), atk, f => { $('flashBar').value = f; $('flashPct').textContent = Math.floor(f * 100) + '%'; }, m => flog(label + ': ' + m));
+    flog(r === 'confirmed' ? `Done in ${((Date.now() - t0) / 1000).toFixed(0)} s. ${label} is flashed and the iron is restarting.` : `${label} was written, but the iron did not confirm the last step. Check that it starts normally; if it stays in update mode, flash again.`);
+  } catch (e) { flog(e.message, true); }
+  finally { flashing = false; $('flashFile').disabled = false; $('flashMod').disabled = !loaded; try { await dev.close(); } catch (e) {} }
+}
+$('flashMod').addEventListener('click', () => {
+  if (!loaded) return;
+  try { const out = buildAtk(loaded.header, applyMods(loaded.payload, state)); inspect(parseAtk(out).payload); doFlash(out, 'Modified firmware'); }
+  catch (e) { flog('Could not build the firmware: ' + e.message, true); }
+});
+$('flashFile').addEventListener('click', () => $('flashPick').click());
+$('flashPick').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) doFlash(new Uint8Array(await f.arrayBuffer()), f.name); });
+
+$('save').addEventListener('click', () => {
+  if (!loaded) return;
+  try {
+    const out = buildAtk(loaded.header, applyMods(loaded.payload, state));
+    inspect(parseAtk(out).payload); // self-check before saving
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
+    a.download = 't90_V217_mod.atk'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  } catch (e) { setStatus('err', 'Could not build the file: ' + e.message); }
+});
+buildColorRows(); drawPreview();
+</script>
+</body>
+</html>

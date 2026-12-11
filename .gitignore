@@ -1,0 +1,11 @@
+# Vendor firmware and tools are not redistributed: bring your own
+*.atk
+*.bin
+*.exe
+# build outputs
+tools-screen/*.o
+tools-screen/*.elf
+tools-screen/*.map
+build/
+__pycache__/
+node_modules/
