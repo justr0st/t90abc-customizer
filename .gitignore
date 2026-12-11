@@ -9,3 +9,6 @@ tools-screen/*.map
 build/
 __pycache__/
 node_modules/
+
+# Rust
+rust/target/

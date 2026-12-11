@@ -27,6 +27,11 @@ An offline, single-file tool for customizing the stock firmware of the **ALIENTE
 Every option can be set back to stock: loading a modified file and choosing all-stock gives a
 byte-identical copy of the original V217 file.
 
+## Desktop app
+
+There is also a standalone Windows app with the same options, `t90abc.exe` (no browser needed,
+plus a command line for scripts). Get it from the GitHub releases, or see [rust/README.md](rust/README.md).
+
 ## Quick start (Windows)
 
 1. Get the stock firmware **t90.atk V217** from ALIENTEK (it is not included here).
@@ -60,6 +65,7 @@ scripts/build_html.py         template + patch data -> dist/
 scripts/pack_tools_screen.py  compiled Tools screen -> patch data
 tests/                        Node tests (core + flash protocol) and a Cortex-M4 emulator test
 docs/FIRMWARE_NOTES.md        reverse-engineering notes: file format, USB protocol, addresses
+rust/                         the desktop app (Rust, egui); shares src/patch-data.json
 ```
 
 ## Building from source
