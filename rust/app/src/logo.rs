@@ -68,9 +68,11 @@ pub fn image_to_logo(img: &DynamicImage, fit: Fit) -> Vec<u8> {
 
 /// RGBA pixels of a logo, for display.
 pub fn logo_to_rgba(logo: &[u8]) -> Vec<u8> {
-    logo.chunks_exact(2)
+    logo.as_chunks::<2>()
+        .0
+        .iter()
         .flat_map(|c| {
-            let [r, g, b] = t90_core::color::c565_to_rgb(u16::from_le_bytes([c[0], c[1]]));
+            let [r, g, b] = t90_core::color::c565_to_rgb(u16::from_le_bytes(*c));
             [r, g, b, 255]
         })
         .collect()
