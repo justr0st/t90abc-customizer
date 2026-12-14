@@ -38,10 +38,17 @@ plus a command line for scripts). Get it from the GitHub releases, or see [rust/
    See [Which firmware version?](#which-firmware-version)
 2. Open `dist/T90ABC_Customizer.html` in **Chrome or Edge** (flashing needs WebHID, which Firefox lacks).
 3. Load `t90.atk`. The tool checks it is genuine V217 (or a file it made) and shows the current settings.
-4. Pick your options and press **Save modified .atk**, or flash directly:
-   - Unplug the iron. Hold **B** and plug in USB; keep holding about 4 seconds until it is in update mode.
-   - Press **Flash modified firmware** and choose the T90 bootloader in the browser's device picker.
-   - Wait for "Done". The iron restarts into the new firmware.
+4. Pick your options and press **Save modified .atk**, or flash directly. See [Flashing](#flashing).
+
+## Flashing
+
+1. Unplug the iron from USB.
+2. Press and hold button **B**, the button nearest the screen.
+3. Keep holding B and plug the iron into the computer with a USB-C **data** cable (a charge-only cable won't work).
+4. Keep holding B for about 4 seconds, until the screen shows update mode, then let go.
+5. Press **Flash modified firmware** (or **Flash an .atk file…**). In the browser, pick the T90 bootloader
+   (`ATK-T90`) in the device picker; the desktop app finds the iron by itself.
+6. Wait for "Done" and don't unplug while it writes. The iron restarts into the new firmware.
 
 You can also flash the saved `.atk` with ALIENTEK's official `ATK_T90.exe`.
 
@@ -55,7 +62,7 @@ refused rather than patched.
 ## Safety and recovery
 
 - The USB bootloader lives below the application area and is never written by this tool or the flasher,
-  so a bad or interrupted flash can always be fixed: enter update mode (hold B while plugging in) and flash
+  so a bad or interrupted flash can always be fixed: enter update mode again (steps 1 to 4 of [Flashing](#flashing)) and flash
   the stock `t90.atk` again.
 - The tool refuses files that are not V217, checks every value against safe limits, and refuses to send
   anything whose vector table does not look like T90 firmware.

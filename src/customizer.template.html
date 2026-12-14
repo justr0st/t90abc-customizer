@@ -30,6 +30,7 @@
   button { background:var(--accent); color:#111; border:0; border-radius:8px; padding:9px 18px; font-weight:600; cursor:pointer; }
   button.secondary { background:#2e333b; color:var(--text); font-weight:500; }
   canvas { image-rendering:pixelated; border-radius:6px; border:1px solid var(--line); width:640px; max-width:100%; }
+  ol.steps { margin:0 0 10px; padding-left:22px; } ol.steps li { margin:3px 0; }
   .warn { color:var(--muted); font-size:12.5px; border-left:3px solid var(--accent); padding-left:10px; }
 </style>
 </head>
@@ -46,13 +47,21 @@
 
   <section>
     <h2>Flash to the iron</h2>
+    <ol class="steps">
+      <li>Unplug the iron from USB.</li>
+      <li>Press and hold button <b>B</b>, the button nearest the screen.</li>
+      <li>Keep holding B and plug the iron into this computer with a USB-C <i>data</i> cable (a charge-only cable won't work).</li>
+      <li>Keep holding B for about 4 seconds, until the screen shows update mode, then let go.</li>
+      <li>Press <b>Flash modified firmware</b> (or <b>Flash an .atk file…</b>) and pick the device <code>ATK-T90</code> in the browser's list. Use Edge or Chrome.</li>
+      <li>Wait for "Done". Don't unplug while it writes.</li>
+    </ol>
     <div class="row">
       <button id="flashMod" type="button" disabled>Flash modified firmware</button>
       <button class="secondary" id="flashFile" type="button">Flash an .atk file…</button><input type="file" id="flashPick" accept=".atk" hidden>
     </div>
     <div class="row"><progress id="flashBar" max="1" value="0" style="flex:1;height:14px"></progress><span class="hint" id="flashPct"></span></div>
     <div class="hint" id="flashLog"></div>
-    <p class="warn">Put the iron in update mode first: hold <b>B</b>, plug it into this computer with a USB-C <i>data</i> cable, keep holding about 4 s until the screen shows update mode. Use Edge or Chrome. Your browser will ask you to pick the device (<code>ATK-T90</code>). Don't unplug while it writes. If anything goes wrong, nothing is lost: the bootloader stays intact, so enter update mode again and flash the stock <code>t90.atk</code>.</p>
+    <p class="warn">If anything goes wrong, nothing is lost: the bootloader stays intact, so enter update mode again and flash the stock <code>t90.atk</code>.</p>
   </section>
 
   <div id="editor" class="disabled">
@@ -149,7 +158,7 @@
         <button class="secondary" id="cfgImport" type="button">Import settings…</button><input type="file" id="cfgFile" accept=".json,application/json" hidden>
         <span class="hint" id="summary"></span>
       </div>
-      <p class="warn">Flashing modified firmware is at your own risk. Keep your stock <code>t90.atk</code>. The updater never overwrites the bootloader, so if the iron misbehaves: hold B while plugging in USB to enter update mode, then flash the stock file again.</p>
+      <p class="warn">Flashing modified firmware is at your own risk. Keep your stock <code>t90.atk</code>. The updater never overwrites the bootloader, so if the iron misbehaves: enter update mode again (steps 1 to 4 under Flash to the iron), then flash the stock file.</p>
     </section>
   </div>
 </main>

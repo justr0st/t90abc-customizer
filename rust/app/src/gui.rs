@@ -36,7 +36,7 @@ pub fn run(file: Option<PathBuf>) -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("T90ABC Customizer")
-            .with_inner_size([920.0, 900.0])
+            .with_inner_size([1280.0, 860.0])
             .with_min_inner_size([640.0, 420.0])
             .with_drag_and_drop(true),
         ..Default::default()
@@ -322,23 +322,85 @@ impl App {
     }
 }
 
-fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
+/// Windows at least this wide show the cards in two columns.
+const TWO_COLUMNS_FROM: f32 = 1180.0;
+
+/// A section method: draws one card.
+type Card = fn(&mut App, &mut egui::Ui);
+
+/// One card. `changed` outlines it in the accent color and marks it "changed".
+fn section(ui: &mut egui::Ui, title: &str, changed: bool, add: impl FnOnce(&mut egui::Ui)) {
+    let stroke = if changed {
+        Stroke::new(1.5, ACCENT.linear_multiply(0.8))
+    } else {
+        Stroke::new(1.0, LINE)
+    };
     egui::Frame::new()
         .fill(PANEL)
-        .stroke(Stroke::new(1.0, LINE))
+        .stroke(stroke)
         .corner_radius(10)
         .inner_margin(egui::Margin::symmetric(20, 16))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(title).strong().size(15.0));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(title).strong().size(15.0));
+                if changed {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new("changed from stock").color(ACCENT).size(12.0));
+                    });
+                }
+            });
             ui.add_space(4.0);
             add(ui);
         });
     ui.add_space(12.0);
 }
 
+/// Column contents in a plain top-down layout (egui's columns justify wrapped text otherwise).
+fn plain(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    ui.with_layout(egui::Layout::top_down(egui::Align::Min), add);
+}
+
+/// A numbered list of instructions, in the order they are done.
+fn steps(ui: &mut egui::Ui, items: &[&str]) {
+    for (i, t) in items.iter().enumerate() {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let n = RichText::new(format!("{}.", i + 1)).color(ACCENT).strong();
+            ui.add_sized([16.0, 16.0], egui::Label::new(n));
+            ui.add(egui::Label::new(*t).wrap());
+        });
+    }
+    ui.add_space(4.0);
+}
+
 fn hint(ui: &mut egui::Ui, t: &str) {
     ui.label(RichText::new(t).color(MUTED).size(12.5));
+}
+
+/// Row label, in the accent color when its value differs from stock.
+fn name(ui: &mut egui::Ui, t: &str, changed: bool) {
+    let r = RichText::new(t);
+    ui.label(if changed { r.color(ACCENT) } else { r });
+}
+
+/// Value text next to a control, in the accent color when it differs from stock.
+fn value(ui: &mut egui::Ui, t: &str, changed: bool) {
+    let r = RichText::new(t).size(12.5);
+    ui.label(if changed {
+        r.color(ACCENT).strong()
+    } else {
+        r.color(MUTED)
+    });
+}
+
+fn choice(t: impl Into<String>, changed: bool) -> RichText {
+    let r = RichText::new(t);
+    if changed {
+        r.color(ACCENT)
+    } else {
+        r
+    }
 }
 
 fn warn(ui: &mut egui::Ui, t: &str) {
@@ -376,10 +438,14 @@ impl eframe::App for App {
             egui::ScrollArea::vertical()
                 .auto_shrink(false)
                 .show(ui, |ui| {
-                    ui.vertical_centered(|ui| {
-                        ui.set_max_width(880.0);
-                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            self.page(ui, &ctx)
+                    let total = ui.available_width();
+                    let wide = total >= TWO_COLUMNS_FROM;
+                    let w = total.min(if wide { 1560.0 } else { 880.0 });
+                    ui.horizontal_top(|ui| {
+                        ui.add_space(((total - w) / 2.0).floor());
+                        ui.vertical(|ui| {
+                            ui.set_width(w);
+                            self.page(ui, &ctx, wide);
                         });
                     });
                 });
@@ -388,7 +454,12 @@ impl eframe::App for App {
 }
 
 impl App {
-    fn page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// Whether highlighting applies: only with a file loaded, so the greyed-out editor stays plain.
+    fn hl(&self, changed: bool) -> bool {
+        self.loaded.is_some() && changed
+    }
+
+    fn page(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, wide: bool) {
         ui.add_space(16.0);
         ui.label(RichText::new("T90ABC Customizer").size(22.0).strong());
         hint(
@@ -397,7 +468,54 @@ impl App {
         );
         ui.add_space(12.0);
 
-        section(ui, "1. Open your firmware", |ui| {
+        if wide {
+            ui.columns(2, |c| {
+                plain(&mut c[0], |ui| self.open_section(ui));
+                plain(&mut c[1], |ui| self.flash_section(ui, ctx));
+            });
+        } else {
+            self.open_section(ui);
+            self.flash_section(ui, ctx);
+        }
+
+        let enabled = self.loaded.is_some();
+        ui.add_enabled_ui(enabled, |ui| {
+            if wide {
+                let left: [Card; 6] = [
+                    App::readout_card,
+                    App::smoothing_card,
+                    App::timeouts_card,
+                    App::range_card,
+                    App::version_card,
+                    App::rotation_card,
+                ];
+                let right: [Card; 3] = [App::logo_card, App::colors_card, App::tools_card];
+                ui.columns(2, |c| {
+                    plain(&mut c[0], |ui| left.iter().for_each(|f| f(self, ui)));
+                    plain(&mut c[1], |ui| right.iter().for_each(|f| f(self, ui)));
+                });
+            } else {
+                let all: [Card; 9] = [
+                    App::readout_card,
+                    App::smoothing_card,
+                    App::timeouts_card,
+                    App::range_card,
+                    App::version_card,
+                    App::logo_card,
+                    App::tools_card,
+                    App::rotation_card,
+                    App::colors_card,
+                ];
+                for f in all {
+                    f(self, ui);
+                }
+            }
+            self.save_card(ui);
+        });
+    }
+
+    fn open_section(&mut self, ui: &mut egui::Ui) {
+        section(ui, "1. Open your firmware", false, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Open t90.atk…").clicked() {
                     if let Some(p) = pick("Open T90 firmware", "T90 firmware", &["atk"]) {
@@ -419,19 +537,25 @@ impl App {
                     });
             }
         });
-
-        self.flash_section(ui, ctx);
-
-        let enabled = self.loaded.is_some();
-        ui.add_enabled_ui(enabled, |ui| self.editor(ui));
     }
 
     fn flash_section(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
-        section(ui, "Flash to the iron", |ui| {
+        section(ui, "Flash to the iron", false, |ui| {
             let (running, progress, msg, err) = {
                 let f = self.flash.lock().unwrap();
                 (f.running, f.progress, f.msg.clone(), f.err)
             };
+            steps(
+                ui,
+                &[
+                    "Unplug the iron from USB.",
+                    "Press and hold button B, the button nearest the screen.",
+                    "Keep holding B and plug the iron into this computer with a USB-C data cable (a charge-only cable won't work).",
+                    "Keep holding B for about 4 seconds, until the screen shows update mode, then let go.",
+                    "Press Flash modified firmware (or Flash an .atk file…). The app finds the iron by itself.",
+                    "Wait for \"Done\". Don't unplug while it writes.",
+                ],
+            );
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
@@ -486,15 +610,16 @@ impl App {
                     ui.visuals().text_color()
                 }));
             }
-            warn(ui, "Put the iron in update mode first: hold B, plug it into this computer with a USB-C data cable, keep holding about 4 s until the screen shows update mode. Don't unplug while it writes. If anything goes wrong, nothing is lost: the bootloader stays intact, so enter update mode again and flash the stock t90.atk.");
+            warn(ui, "If anything goes wrong, nothing is lost: the bootloader stays intact, so enter update mode again and flash the stock t90.atk.");
         });
     }
 
-    fn editor(&mut self, ui: &mut egui::Ui) {
+    fn readout_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.snap != Snap::Stock);
         let s = &mut self.s;
-        section(ui, "Temperature readout", |ui| {
+        section(ui, "Temperature readout", ch, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Snap to setpoint");
+                name(ui, "Snap to setpoint", ch);
                 let text = SNAP_CHOICES
                     .iter()
                     .find(|(v, _)| *v == s.snap)
@@ -504,7 +629,7 @@ impl App {
                         Snap::Stock => "Stock".into(),
                     });
                 egui::ComboBox::from_id_salt("snap")
-                    .selected_text(text)
+                    .selected_text(choice(text, ch))
                     .width(380.0)
                     .show_ui(ui, |ui| {
                         for (v, t) in SNAP_CHOICES {
@@ -514,63 +639,68 @@ impl App {
             });
             hint(ui, "Only changes the number on the screen. The heater control loop uses its own reading and is not affected. The \"temperature reached\" beep follows the shown value, so it may sound slightly later.");
         });
+    }
 
-        section(ui, "Readout smoothing", |ui| {
+    fn smoothing_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.smooth != 6);
+        let s = &mut self.s;
+        section(ui, "Readout smoothing", ch, |ui| {
             ui.horizontal(|ui| {
-                ui.label("How fast the number follows the tip");
+                name(ui, "How fast the number follows the tip", ch);
                 ui.add(egui::Slider::new(&mut s.smooth, 1..=16).show_value(false));
-                hint(
+                value(
                     ui,
                     &format!("{}/16 new{}", s.smooth, stock_mark(s.smooth == 6)),
+                    ch,
                 );
             });
             hint(ui, "Each update mixes the new reading with the previous shown value. Stock is 6/16 new. Higher is faster but jumpier; 16/16 shows every raw reading.");
         });
+    }
 
-        section(ui, "Boot and timeouts", |ui| {
+    fn timeouts_card(&mut self, ui: &mut egui::Ui) {
+        let st = Settings::stock();
+        let (cb, ct, cm) = (
+            self.hl(self.s.boot != st.boot),
+            self.hl(self.s.tsp != st.tsp),
+            self.hl(self.s.tmenu != st.tmenu),
+        );
+        let s = &mut self.s;
+        section(ui, "Boot and timeouts", cb || ct || cm, |ui| {
             egui::Grid::new("timeouts")
                 .num_columns(3)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Logo pause after boot");
+                    name(ui, "Logo pause after boot", cb);
                     ui.add(egui::Slider::new(&mut s.boot, 0..=24).show_value(false));
-                    hint(
+                    value(
                         ui,
-                        &format!(
-                            "~ {:.2} s{}",
-                            (s.boot + 1) as f64 * 0.05,
-                            stock_mark(s.boot == 0x18)
-                        ),
+                        &format!("~ {:.2} s{}", (s.boot + 1) as f64 * 0.05, stock_mark(!cb)),
+                        cb,
                     );
                     ui.end_row();
-                    ui.label("Setpoint screen closes after");
+                    name(ui, "Setpoint screen closes after", ct);
                     ui.add(
                         egui::Slider::new(&mut s.tsp, 10..=250)
                             .step_by(10.0)
                             .show_value(false),
                     );
-                    hint(
+                    value(
                         ui,
-                        &format!(
-                            "~ {:.1} s{}",
-                            s.tsp as f64 * 0.05,
-                            stock_mark(s.tsp == 0x32)
-                        ),
+                        &format!("~ {:.1} s{}", s.tsp as f64 * 0.05, stock_mark(!ct)),
+                        ct,
                     );
                     ui.end_row();
-                    ui.label("Menu and editors close after");
+                    name(ui, "Menu and editors close after", cm);
                     ui.add(
                         egui::Slider::new(&mut s.tmenu, 20..=250)
                             .step_by(10.0)
                             .show_value(false),
                     );
-                    hint(
+                    value(
                         ui,
-                        &format!(
-                            "~ {:.1} s{}",
-                            s.tmenu as f64 * 0.05,
-                            stock_mark(s.tmenu == 0x64)
-                        ),
+                        &format!("~ {:.1} s{}", s.tmenu as f64 * 0.05, stock_mark(!cm)),
+                        cm,
                     );
                     ui.end_row();
                 });
@@ -579,20 +709,30 @@ impl App {
                 "Times are counted in the firmware's 50 ms screen ticks, so they are approximate.",
             );
         });
+    }
 
-        section(ui, "Temperature range", |ui| {
+    fn range_card(&mut self, ui: &mut egui::Ui) {
+        let st = Settings::stock();
+        let (c1, c2, c3) = (
+            self.hl(self.s.min != st.min),
+            self.hl(self.s.max != st.max),
+            self.hl(self.s.pstep != st.pstep),
+        );
+        let s = &mut self.s;
+        section(ui, "Temperature range", c1 || c2 || c3, |ui| {
             egui::Grid::new("range")
-                .num_columns(2)
+                .num_columns(3)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Lowest setpoint");
+                    name(ui, "Lowest setpoint", c1);
                     ui.add(
                         egui::DragValue::new(&mut s.min)
                             .range(50..=200)
                             .suffix(" °C"),
                     );
+                    value(ui, if c1 { "stock 80 °C" } else { "(stock)" }, c1);
                     ui.end_row();
-                    ui.label("Highest setpoint");
+                    name(ui, "Highest setpoint", c2);
                     ui.add(
                         egui::DragValue::new(&mut s.max)
                             .range(300..=450)
@@ -600,30 +740,32 @@ impl App {
                             .suffix(" °C"),
                     );
                     s.max -= s.max % 2;
+                    value(ui, if c2 { "stock 450 °C" } else { "(stock)" }, c2);
                     ui.end_row();
-                    ui.label("Preset editor step");
+                    name(ui, "Preset editor step", c3);
                     ui.add(
                         egui::DragValue::new(&mut s.pstep)
                             .range(1..=50)
                             .suffix(" °C"),
                     );
+                    value(ui, if c3 { "stock 10 °C" } else { "(stock)" }, c3);
                     ui.end_row();
                 });
             hint(ui, "Applies to the setpoint screen and the Temp Preset editor. The maximum cannot go above the stock 450 °C and must be even. The setpoint screen step is already in the menu (2. Temp Step).");
         });
+    }
 
-        let ver_text = &mut self.ver_text;
-        section(ui, "Version screen text", |ui| {
+    fn version_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.ver.is_some());
+        let (s, ver_text) = (&mut self.s, &mut self.ver_text);
+        section(ui, "Version screen text", ch, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Text on 16. Ver Info");
-                if ui
-                    .add(
-                        egui::TextEdit::singleline(ver_text)
-                            .char_limit(40)
-                            .desired_width(320.0),
-                    )
-                    .changed()
-                {
+                name(ui, "Text on 16. Ver Info", ch);
+                let edit = egui::TextEdit::singleline(ver_text)
+                    .char_limit(40)
+                    .desired_width(300.0);
+                let edit = if ch { edit.text_color(ACCENT) } else { edit };
+                if ui.add(edit).changed() {
                     s.ver = if ver_text == STOCK_VER_TEXT {
                         None
                     } else {
@@ -638,7 +780,7 @@ impl App {
             match &s.ver {
                 None => hint(ui, "stock text"),
                 Some(t) => match ver_to_format(t) {
-                    Ok(f) => hint(ui, &format!("{} of 23 bytes used", f.len())),
+                    Ok(f) => value(ui, &format!("{} of 23 bytes used", f.len()), ch),
                     Err(e) => {
                         ui.label(RichText::new(e.0).color(ERR).size(12.5));
                     }
@@ -646,44 +788,74 @@ impl App {
             }
             hint(ui, "Plain ASCII. Use {model} for the A/B/C letter and {version} for the version number; {version} needs {model} somewhere before it. Stock text is T90{model}  V:{version}.");
         });
+    }
 
-        let mut logo_action = None;
+    fn logo_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.logo.is_some());
+        let mut action = None;
         let fit = &mut self.fit;
         let tex = self.logo_tex.clone();
-        section(ui, "Boot logo", |ui| {
+        section(ui, "Boot logo", ch, |ui| {
             ui.horizontal(|ui| {
                 if ui.button("Choose image…").clicked() {
-                    logo_action = Some(0);
+                    action = Some(0);
                 }
                 egui::ComboBox::from_id_salt("fit")
                     .selected_text(fit.label())
                     .show_ui(ui, |ui| {
                         for (f, t) in Fit::ALL {
                             if ui.selectable_value(fit, f, t).changed() {
-                                logo_action = Some(1);
+                                action = Some(1);
                             }
                         }
                     });
                 if ui.button("Stock logo").clicked() {
-                    logo_action = Some(2);
+                    action = Some(2);
                 }
+                value(ui, if ch { "custom logo" } else { "stock logo" }, ch);
             });
             if let Some(t) = &tex {
                 let w = ui.available_width().min(640.0);
-                ui.add(
+                let r = ui.add(
                     egui::Image::new(t)
                         .fit_to_exact_size(Vec2::new(w, w / 4.0))
                         .corner_radius(6),
                 );
+                if ch {
+                    ui.painter().rect_stroke(
+                        r.rect,
+                        6,
+                        Stroke::new(1.5, ACCENT),
+                        egui::StrokeKind::Outside,
+                    );
+                }
             }
             hint(ui, "160 × 40 pixels, shown on black. Any image is scaled to fit. You can also drop an image on the window.");
         });
+        match action {
+            Some(0) => {
+                if let Some(p) = pick("Choose a logo image", "Images", &IMAGE_EXT) {
+                    self.load_logo(&p);
+                }
+            }
+            Some(1) => self.render_logo(),
+            Some(2) => {
+                self.logo_img = None;
+                self.s.logo = None;
+                self.logo_dirty = true;
+            }
+            _ => {}
+        }
+    }
 
-        section(ui, "Tools screen (spirit level + debug)", |ui| {
+    fn tools_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.tools);
+        let s = &mut self.s;
+        section(ui, "Tools screen (spirit level + debug)", ch, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Replace 16. Ver Info with Tools");
+                name(ui, "Replace 16. Ver Info with Tools", ch);
                 egui::ComboBox::from_id_salt("tools")
-                    .selected_text(if s.tools { "Yes" } else { "No (stock)" })
+                    .selected_text(choice(if s.tools { "Yes" } else { "No (stock)" }, ch))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut s.tools, false, "No (stock)");
                         ui.selectable_value(&mut s.tools, true, "Yes");
@@ -691,16 +863,23 @@ impl App {
             });
             hint(ui, "Adds about 1.8 KB of new code in unused flash. The menu entry becomes 16.Tools (English menu; other languages keep their label). Inside: A switches pages (Version, Level, Debug), hold A on the Level page sets the current position as vertical, B goes back to the menu. Level is a plumb indicator for jobs like heat inserts: it shows how far the tip is from pointing straight down (0.1° steps, green within 0.5°), with a target that shows which way it leans. Auto-rotation is paused while it is open. Debug shows tip temperature, setpoint, raw ADC, cold-junction temperature, input voltage and current, PWM, tip resistance, fault flags and raw accelerometer values.");
         });
+    }
 
-        section(ui, "Auto-rotation", |ui| {
+    fn rotation_card(&mut self, ui: &mut egui::Ui) {
+        let ch = self.hl(self.s.rot != Rot::Stock);
+        let s = &mut self.s;
+        section(ui, "Auto-rotation", ch, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Accelerometer axes");
+                name(ui, "Accelerometer axes", ch);
                 egui::ComboBox::from_id_salt("rot")
-                    .selected_text(if s.rot == Rot::Swapped {
-                        "Swapped (fixes a 90° shifted flip point)"
-                    } else {
-                        "Stock"
-                    })
+                    .selected_text(choice(
+                        if s.rot == Rot::Swapped {
+                            "Swapped (fixes a 90° shifted flip point)"
+                        } else {
+                            "Stock"
+                        },
+                        ch,
+                    ))
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut s.rot, Rot::Stock, "Stock");
                         ui.selectable_value(
@@ -712,26 +891,34 @@ impl App {
             });
             hint(ui, "The firmware picks the axis order from the hardware version stored on your iron. If auto-rotation flips at the wrong angle, choose Swapped. This only matters when the rotation setting is on Auto.");
         });
+    }
 
-        section(ui, "Screen colors", |ui| {
+    fn colors_card(&mut self, ui: &mut egui::Ui) {
+        let loaded = self.loaded.is_some();
+        let any = self.hl(self.s.colors != STOCK_COLORS);
+        let s = &mut self.s;
+        section(ui, "Screen colors", any, |ui| {
             egui::Grid::new("colors")
                 .num_columns(3)
                 .spacing([16.0, 8.0])
                 .show(ui, |ui| {
-                    for (i, (_, stock, name)) in COLOR_KEYS.iter().enumerate() {
-                        ui.label(*name);
+                    for (i, (_, stock, label)) in COLOR_KEYS.iter().enumerate() {
+                        let ch = loaded && s.colors[i] != *stock;
+                        name(ui, label, ch);
                         let mut rgb = c565_to_rgb(s.colors[i]);
                         if ui.color_edit_button_srgb(&mut rgb).changed() {
                             s.colors[i] = rgb_to_565(rgb[0], rgb[1], rgb[2]);
                         }
                         let v = s.colors[i];
-                        hint(
+                        let txt = format!("{}  (0x{v:04X})", c565_to_hex(v).to_uppercase());
+                        value(
                             ui,
-                            &format!(
-                                "{}  (0x{v:04X}){}",
-                                c565_to_hex(v).to_uppercase(),
-                                if v == *stock { "  stock" } else { "" }
-                            ),
+                            &if ch {
+                                format!("{txt}  stock {}", c565_to_hex(*stock).to_uppercase())
+                            } else {
+                                format!("{txt}  stock")
+                            },
+                            ch,
                         );
                         ui.end_row();
                     }
@@ -743,9 +930,33 @@ impl App {
             preview(ui, &s.colors);
             hint(ui, "Rough preview of the main screen, not pixel-exact.");
         });
+    }
 
+    fn save_card(&mut self, ui: &mut egui::Ui) {
         let mut action = None;
-        section(ui, "Save", |ui| {
+        let s = &self.s;
+        let st = Settings::stock();
+        let changed: Vec<&str> = [
+            (s.snap != st.snap, "readout"),
+            (s.smooth != st.smooth, "smoothing"),
+            (
+                s.boot != st.boot || s.tsp != st.tsp || s.tmenu != st.tmenu,
+                "timeouts",
+            ),
+            (
+                s.min != st.min || s.max != st.max || s.pstep != st.pstep,
+                "temperature range",
+            ),
+            (s.ver.is_some(), "version text"),
+            (s.logo.is_some(), "boot logo"),
+            (s.tools, "Tools screen"),
+            (s.rot != st.rot, "auto-rotation"),
+            (s.colors != st.colors, "colors"),
+        ]
+        .into_iter()
+        .filter_map(|(c, n)| c.then_some(n))
+        .collect();
+        section(ui, "Save", false, |ui| {
             ui.horizontal(|ui| {
                 if ui
                     .add(
@@ -767,37 +978,19 @@ impl App {
                     action = Some(2);
                 }
             });
-            let changed = (0..4).filter(|&i| s.colors[i] != STOCK_COLORS[i]).count();
-            let readout = match s.snap {
-                Snap::Stock => "stock".to_string(),
-                Snap::Within(0) => "real temperature".into(),
-                Snap::Within(n) => format!("snap ±{n} °C"),
-            };
-            hint(
-                ui,
-                &format!(
-                    "Readout: {readout}; rotation: {}; tools screen: {}; colors changed: {changed} of 4",
-                    s.rot.as_str(),
-                    if s.tools { "yes" } else { "no" }
-                ),
-            );
-            warn(ui, "Flashing modified firmware is at your own risk. Keep your stock t90.atk. The updater never overwrites the bootloader, so if the iron misbehaves: hold B while plugging in USB to enter update mode, then flash the stock file again.");
+            if changed.is_empty() {
+                hint(
+                    ui,
+                    "Everything is stock: saving gives back the original firmware.",
+                );
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    hint(ui, "Changed from stock:");
+                    ui.label(RichText::new(changed.join(", ")).color(ACCENT).size(12.5));
+                });
+            }
+            warn(ui, "Flashing modified firmware is at your own risk. Keep your stock t90.atk. The updater never overwrites the bootloader, so if the iron misbehaves: enter update mode again (steps 1 to 4 under Flash to the iron), then flash the stock file.");
         });
-
-        match logo_action {
-            Some(0) => {
-                if let Some(p) = pick("Choose a logo image", "Images", &IMAGE_EXT) {
-                    self.load_logo(&p);
-                }
-            }
-            Some(1) => self.render_logo(),
-            Some(2) => {
-                self.logo_img = None;
-                self.s.logo = None;
-                self.logo_dirty = true;
-            }
-            _ => {}
-        }
         match action {
             Some(0) => self.save(),
             Some(1) => self.export_settings(),

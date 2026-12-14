@@ -37,7 +37,7 @@ pub enum Cmd {
         #[arg(short, long)]
         out: PathBuf,
     },
-    /// Flash an .atk to an iron in update mode (hold B while plugging in USB)
+    /// Flash an .atk to an iron in update mode (hold B, the button nearest the screen, while plugging in USB)
     Flash { atk: PathBuf },
 }
 

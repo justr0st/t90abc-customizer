@@ -40,7 +40,7 @@ pub fn open_iron() -> Result<HidIo, Error> {
         .find(|d| d.vendor_id() == USB_VID && d.product_id() == USB_PID)
         .ok_or_else(|| {
             Error::new(
-                "No T90 in update mode found. Unplug the iron, hold B, plug in USB with a data cable and keep holding about 4 s, then try again.",
+                "No T90 in update mode found. Unplug the iron, hold B (the button nearest the screen), plug in USB with a data cable and keep holding B about 4 s until the screen shows update mode, then try again.",
             )
         })?;
     let dev = info
