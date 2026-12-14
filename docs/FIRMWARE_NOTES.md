@@ -27,7 +27,7 @@ patchable byte masked out, so it refuses anything that is not V217 (stock or mod
 
 ## USB bootloader (HID)
 
-VID 0x19F5, PID 0x3245. Enter update mode by holding **B** while plugging in USB (about 4 s).
+VID 0x19F5, PID 0x3245. Enter update mode by holding **B** (the button nearest the screen) while plugging in USB, and for about 4 s after.
 
 64-byte reports: `[addr, fn, seq, len, data…, chk]`. Host address 0xAF, device 0xDF; all frame
 bytes sum to 0 mod 256.
