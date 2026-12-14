@@ -7,7 +7,7 @@ pub mod data;
 pub mod flash;
 mod patch;
 
-pub use atk::{build_atk, crc32, parse_atk, Atk, HDR, MAGIC};
+pub use atk::{build_atk, crc32, identify, parse_atk, Atk, FirmwareId, HDR, MAGIC};
 pub use config::{export_config, import_config};
 pub use patch::*;
 

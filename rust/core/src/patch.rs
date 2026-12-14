@@ -376,7 +376,7 @@ pub fn inspect(full: &[u8]) -> Result<Info, Error> {
         true
     } else if full.len() != r.size {
         return Err(Error::new(
-            "Unsupported firmware: this tool only knows stock V217 (size differs).",
+            "Unsupported firmware: this tool only knows stock v1.1.7 (V217), and the size differs.",
         ));
     } else {
         false
@@ -399,7 +399,7 @@ pub fn inspect(full: &[u8]) -> Result<Info, Error> {
         for &o in sites {
             if !is_movw(payload, o) {
                 return Err(Error::new(
-                    "Unsupported firmware: code at a patch location is different from V217.",
+                    "Unsupported firmware: code at a patch location is different from v1.1.7 (V217).",
                 ));
             }
             zero(o, 4);
@@ -417,7 +417,7 @@ pub fn inspect(full: &[u8]) -> Result<Info, Error> {
     }
     if crc32(&m) != r.masked_crc {
         return Err(Error::new(
-            "Unsupported firmware: this is not V217, or it was changed by something other than this tool.",
+            "Unsupported firmware: this is not v1.1.7 (V217), or it was changed by something other than this tool.",
         ));
     }
     let snap = read_snap(payload);
@@ -490,7 +490,7 @@ pub fn apply_mods(full: &[u8], s: &Settings) -> Result<Vec<u8>, Error> {
     let r = &d.raw;
     if full.len() < r.size {
         return Err(Error::new(
-            "Unsupported firmware: this tool only knows stock V217 (size differs).",
+            "Unsupported firmware: this tool only knows stock v1.1.7 (V217), and the size differs.",
         ));
     }
     let mut p = full[..r.size].to_vec();

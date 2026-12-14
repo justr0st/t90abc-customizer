@@ -64,3 +64,44 @@ pub fn crc32(buf: &[u8]) -> u32 {
     }
     c ^ 0xFFFF_FFFF
 }
+
+/// What a firmware file says about itself, read without needing it to be V217.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FirmwareId {
+    /// Firmware version as the code stores it, e.g. 117 for v1.1.7. `None` if not found.
+    pub version: Option<u16>,
+    /// Build date from the file header (year, month, day).
+    pub date: (u16, u8, u8),
+}
+
+impl FirmwareId {
+    /// "v1.1.7, built 2026-11-30"
+    pub fn describe(&self) -> String {
+        let (y, m, d) = self.date;
+        let date = format!("built {y}-{m:02}-{d:02}");
+        match self.version {
+            Some(v) => format!("v{}.{}.{}, {date}", v / 100, v / 10 % 10, v % 10),
+            None => format!("unknown version, {date}"),
+        }
+    }
+}
+
+/// Reads the version and build date. The version is the immediate of the boot-time check
+/// `ldrh r0,[r0,#4]; cmp r0,#ver` (80 88 vv 28), which resets the settings when they were
+/// written by another firmware version. It must occur exactly once.
+pub fn identify(atk: &Atk) -> FirmwareId {
+    let p = &atk.payload;
+    let mut hits = (0..p.len().saturating_sub(3))
+        .step_by(2)
+        .filter(|&i| p[i] == 0x80 && p[i + 1] == 0x88 && p[i + 3] == 0x28)
+        .map(|i| p[i + 2] as u16);
+    let version = match (hits.next(), hits.next()) {
+        (Some(v), None) => Some(v),
+        _ => None,
+    };
+    let h = &atk.header;
+    FirmwareId {
+        version,
+        date: (2000 + h[10] as u16, h[11], h[12]),
+    }
+}

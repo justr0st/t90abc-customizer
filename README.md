@@ -1,7 +1,7 @@
 # T90ABC Customizer
 
 An offline, single-file tool for customizing the stock firmware of the **ALIENTEK T90** soldering iron
-(stock firmware **V217**, which ALIENTEK publishes as **v1.1.6**), and for flashing it, all in the browser. No install, no internet needed.
+(stock firmware **v1.1.7**, built 2026-11-30, often called **V217**), and for flashing it, all in the browser. No install, no internet needed.
 
 > **Unofficial.** Not affiliated with ALIENTEK. Modified firmware is used at your own risk.
 > Only tested in an emulator and on one iron. Read [Safety and recovery](#safety-and-recovery) first.
@@ -34,7 +34,7 @@ plus a command line for scripts). Get it from the GitHub releases, or see [rust/
 
 ## Quick start (Windows)
 
-1. Get the stock firmware `t90.atk` from ALIENTEK: the version they list as **v1.1.6** (it is not included here).
+1. Get the stock firmware `t90.atk` from ALIENTEK: **v1.1.7** (build date 2026-11-30) (it is not included here).
    See [Which firmware version?](#which-firmware-version)
 2. Open `dist/T90ABC_Customizer.html` in **Chrome or Edge** (flashing needs WebHID, which Firefox lacks).
 3. Load `t90.atk`. The tool checks it is genuine V217 (or a file it made) and shows the current settings.
@@ -54,10 +54,15 @@ You can also flash the saved `.atk` with ALIENTEK's official `ATK_T90.exe`.
 
 ## Which firmware version?
 
-ALIENTEK publishes this firmware as **v1.1.6**. Internally the same file is numbered **V217**, and that
-internal number is what this tool, its settings files and the notes in `docs/` use. So the v1.1.6
-`t90.atk` from ALIENTEK is the right stock file to load. When you load it, the tool checks that the file is the expected V217 image, so a different file is
-refused rather than patched.
+This tool works with ALIENTEK's firmware **v1.1.7**, whose `.atk` header carries the build date
+**2026-11-30**. It is also called **V217**, which is how its version page reads on most irons: the
+firmware puts the board revision in the first digit, so an iron with the V2 board shows `V:2.1.7`
+and an older board shows `V:1.1.7`. It is the same file either way. This tool, its settings files
+and the notes in `docs/` use the name V217.
+
+When you open a file, the app shows the version and build date it reads from the file, even for
+files it does not support. Anything other than v1.1.7 (stock, or changed by this tool) is refused
+rather than patched.
 
 ## Safety and recovery
 

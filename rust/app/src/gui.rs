@@ -139,12 +139,19 @@ impl App {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let r = std::fs::read(path)
+        let atk = match std::fs::read(path)
             .map_err(|e| Error(format!("Cannot read the file: {e}")))
             .and_then(|b| parse_atk(&b))
-            .and_then(|atk| inspect(&atk.payload).map(|i| (atk, i)));
-        match r {
-            Ok((atk, info)) => {
+        {
+            Ok(atk) => atk,
+            Err(e) => {
+                self.loaded = None;
+                return self.err(format!("{name}: {e}"));
+            }
+        };
+        let id = identify(&atk).describe();
+        match inspect(&atk.payload) {
+            Ok(info) => {
                 self.s = info.settings;
                 if info.stock {
                     self.s.snap = Snap::Within(1);
@@ -152,17 +159,17 @@ impl App {
                 self.sync_from_settings();
                 self.loaded = Some(Loaded { atk });
                 self.ok(format!(
-                    "{name}: {}",
+                    "{name}: firmware {id}. {}",
                     if info.stock {
-                        "stock V217, recognized."
+                        "Stock, recognized."
                     } else {
-                        "V217 with earlier changes from this tool; its current settings are loaded."
+                        "Changed earlier by this tool; its current settings are loaded."
                     }
                 ));
             }
             Err(e) => {
                 self.loaded = None;
-                self.err(e.0);
+                self.err(format!("{name}: firmware {id}. {e}"));
             }
         }
     }
@@ -464,7 +471,7 @@ impl App {
         ui.label(RichText::new("T90ABC Customizer").size(22.0).strong());
         hint(
             ui,
-            "For the ALIENTEK T90, stock firmware v1.1.6 (internally V217). Works entirely offline.",
+            "For the ALIENTEK T90, stock firmware v1.1.7 (built 2026-11-30). Works entirely offline.",
         );
         ui.add_space(12.0);
 

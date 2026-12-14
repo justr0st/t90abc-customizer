@@ -180,3 +180,15 @@ fn settings_export_import() {
         }
     );
 }
+
+#[test]
+fn reads_version_and_build_date() {
+    let Some(stock) = stock() else { return };
+    let a = parse_atk(&stock).unwrap();
+    let id = identify(&a);
+    assert_eq!(id.version, Some(117));
+    assert_eq!(id.date, (2026, 11, 30));
+    assert_eq!(id.describe(), "v1.1.7, built 2026-11-30");
+    let modded = parse_atk(&build_modified(&a, &common::all_options()).unwrap()).unwrap();
+    assert_eq!(identify(&modded), id, "patches leave the version alone");
+}
