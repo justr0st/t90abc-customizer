@@ -1,5 +1,7 @@
 # Firmware notes (ALIENTEK T90, stock V217)
 
+V217 is ALIENTEK's internal number for the firmware they publish as **v1.1.6**; both name the same file.
+
 Everything here was worked out from the stock V217 image. Addresses are absolute flash addresses
 unless marked as payload offsets (payload offset = address − 0x08005000).
 

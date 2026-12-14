@@ -1,5 +1,6 @@
 # T90ABC Customizer (Rust desktop app)
 
+For ALIENTEK's stock T90 firmware **v1.1.6** (internally numbered V217, the name the code uses).
 The same tool as `dist/T90ABC_Customizer.html`, as one Windows `.exe` with no browser needed.
 It has every option of the HTML version, reads and writes the same settings files, and produces
 byte-identical `.atk` files (checked by `core/tests/crosscheck.rs`).
