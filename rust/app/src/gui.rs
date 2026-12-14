@@ -393,7 +393,7 @@ impl App {
         ui.label(RichText::new("T90ABC Customizer").size(22.0).strong());
         hint(
             ui,
-            "For the ALIENTEK T90, stock firmware V217. Works entirely offline.",
+            "For the ALIENTEK T90, stock firmware v1.1.6 (internally V217). Works entirely offline.",
         );
         ui.add_space(12.0);
 

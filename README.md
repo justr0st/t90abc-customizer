@@ -1,7 +1,7 @@
 # T90ABC Customizer
 
 An offline, single-file tool for customizing the stock firmware of the **ALIENTEK T90** soldering iron
-(stock firmware **V217**), and for flashing it, all in the browser. No install, no internet needed.
+(stock firmware **V217**, which ALIENTEK publishes as **v1.1.6**), and for flashing it, all in the browser. No install, no internet needed.
 
 > **Unofficial.** Not affiliated with ALIENTEK. Modified firmware is used at your own risk.
 > Only tested in an emulator and on one iron. Read [Safety and recovery](#safety-and-recovery) first.
@@ -34,7 +34,8 @@ plus a command line for scripts). Get it from the GitHub releases, or see [rust/
 
 ## Quick start (Windows)
 
-1. Get the stock firmware **t90.atk V217** from ALIENTEK (it is not included here).
+1. Get the stock firmware `t90.atk` from ALIENTEK: the version they list as **v1.1.6** (it is not included here).
+   See [Which firmware version?](#which-firmware-version)
 2. Open `dist/T90ABC_Customizer.html` in **Chrome or Edge** (flashing needs WebHID, which Firefox lacks).
 3. Load `t90.atk`. The tool checks it is genuine V217 (or a file it made) and shows the current settings.
 4. Pick your options and press **Save modified .atk**, or flash directly:
@@ -43,6 +44,13 @@ plus a command line for scripts). Get it from the GitHub releases, or see [rust/
    - Wait for "Done". The iron restarts into the new firmware.
 
 You can also flash the saved `.atk` with ALIENTEK's official `ATK_T90.exe`.
+
+## Which firmware version?
+
+ALIENTEK publishes this firmware as **v1.1.6**. Internally the same file is numbered **V217**, and that
+internal number is what this tool, its settings files and the notes in `docs/` use. So the v1.1.6
+`t90.atk` from ALIENTEK is the right stock file to load. When you load it, the tool checks that the file is the expected V217 image, so a different file is
+refused rather than patched.
 
 ## Safety and recovery
 

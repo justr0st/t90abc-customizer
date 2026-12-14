@@ -7,7 +7,7 @@ use t90_core::{build_modified, export_config, import_config, inspect, parse_atk,
 #[command(
     name = "t90abc",
     version,
-    about = "Customize and flash ALIENTEK T90 firmware (stock V217). Run without arguments to open the window."
+    about = "Customize and flash ALIENTEK T90 firmware (stock v1.1.6, internally V217). Run without arguments to open the window."
 )]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct Cli {
