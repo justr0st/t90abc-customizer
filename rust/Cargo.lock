@@ -3289,7 +3289,7 @@ dependencies = [
 
 [[package]]
 name = "t90-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64",
  "serde",
@@ -3298,7 +3298,7 @@ dependencies = [
 
 [[package]]
 name = "t90abc"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "eframe",
