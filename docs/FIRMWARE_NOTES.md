@@ -1,6 +1,13 @@
 # Firmware notes (ALIENTEK T90, stock V217)
 
-V217 is ALIENTEK's internal number for the firmware they publish as **v1.1.6**; both name the same file.
+"V217" is ALIENTEK firmware **v1.1.7** (header build date 2026-11-30) as its version page shows it on a V2-board iron.
+
+- The version is stored as 117. At boot, `ldrh r0,[r0,#4]; cmp r0,#0x75` (bytes `80 88 75 28`, at 0x08013882)
+  compares it with the version in the saved settings and resets the settings when they differ.
+  The defaults table at 0x080171EC holds it too (+4). The app reads the version from that `cmp`.
+- The version page (stock handler at 0x0801677C) prints `%1d.%1d.%1d` as: 2 if the hardware version
+  in the config page is 13 (V2 board), else 1; then the tens digit and the ones digit of 117.
+  So a V2 board shows `V:2.1.7`, any other board `V:1.1.7`.
 
 Everything here was worked out from the stock V217 image. Addresses are absolute flash addresses
 unless marked as payload offsets (payload offset = address − 0x08005000).

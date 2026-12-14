@@ -16,6 +16,8 @@ ok(eq(T.buildAtk(header, T.applyMods(payload, { snap: 'stock', rot: 'stock', col
 const bad = payload.slice(); bad[0x9000] ^= 1; throws(() => T.inspect(bad), 'tampered firmware rejected');
 throws(() => T.parseAtk(stock.slice(0, 5000)), 'truncated file rejected');
 
+ok(T.identify(header, payload) === 'v1.1.7, built 2026-11-30', 'version and build date read from the file');
+
 console.log('readout snap (1 °C is the hand-verified patch)');
 const s1 = T.parseAtk(T.buildAtk(header, T.applyMods(payload, { snap: '1', colors: C0, ...T.STOCKVAL }))).payload;
 ok(Buffer.from(s1.slice(0x824e, 0x8256)).toString('hex') === '411c022900d83446', 'snap ±1 bytes at 0x0800d24e');

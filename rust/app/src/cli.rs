@@ -7,7 +7,7 @@ use t90_core::{build_modified, export_config, import_config, inspect, parse_atk,
 #[command(
     name = "t90abc",
     version,
-    about = "Customize and flash ALIENTEK T90 firmware (stock v1.1.6, internally V217). Run without arguments to open the window."
+    about = "Customize and flash ALIENTEK T90 firmware (stock v1.1.7, built 2026-11-30). Run without arguments to open the window."
 )]
 #[command(args_conflicts_with_subcommands = true)]
 pub struct Cli {
@@ -52,14 +52,15 @@ pub fn run(cmd: Cmd) -> Result<(), Error> {
     match cmd {
         Cmd::Inspect { atk } => {
             let a = parse_atk(&read(&atk)?)?;
-            let info = inspect(&a.payload)?;
+            let id = t90_core::identify(&a).describe();
+            let info = inspect(&a.payload).map_err(|e| Error(format!("firmware {id}. {e}")))?;
             eprintln!(
-                "{}: {}",
+                "{}: firmware {id}, {}",
                 atk.display(),
                 if info.stock {
-                    "stock V217"
+                    "stock"
                 } else {
-                    "V217 modified by this tool"
+                    "modified by this tool"
                 }
             );
             println!("{}", export_config(&info.settings));
