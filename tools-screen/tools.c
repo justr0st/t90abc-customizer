@@ -79,7 +79,7 @@ __attribute__((noinline)) static void page_version(char *buf) {
   unsigned ver = *(uint16_t *)(st + 4);
   int hw = (*(int32_t *)(HWCFG + 8) == 13) ? 2 : 1;
   fw_sprintf(buf, VER_FMT, MODELS[STATUS[0x20] < 3 ? STATUS[0x20] : 0], hw, (ver % 100) / 10, ver % 10);
-  draw_textc(0, 18, 160, buf, FONT8x16, C_BLUE, 0);
+  draw_textc(0, 14, 160, buf, FONT8x16, C_BLUE, 0);
   fw_sprintf(buf, "HW %d Tools v5 A:next", *(int32_t *)(HWCFG + 8));
   draw_textc(0, 32, 160, buf, FONT6x8, C_GREY, 0);
 }
