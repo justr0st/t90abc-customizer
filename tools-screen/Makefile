@@ -5,14 +5,17 @@ LD=arm-none-eabi-ld
 CFLAGS=-mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -ffreestanding -fno-math-errno \
        -nostdlib -fno-builtin -ffunction-sections -Wall -Wextra
 
-tools.elf: tools.o guard.o link.ld
-	$(LD) -T link.ld -Map tools.map -o $@ tools.o guard.o
+tools.elf: tools.o guard.o fw.o link.ld
+	$(LD) -T link.ld -Map tools.map -o $@ tools.o guard.o fw.o
 	arm-none-eabi-size -A $@
 
 tools.o: tools.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 guard.o: guard.S
+	$(CC) $(CFLAGS) -c $< -o $@
+
+fw.o: fw.S
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:

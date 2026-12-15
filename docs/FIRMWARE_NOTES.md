@@ -83,3 +83,22 @@ Result byte 0 = OK. Protocol cross-checked against vshuraeff/atk-flash (MIT).
 - RAM state (taken from the old Ver Info screen's unused bytes): 0x20000086 page (0xA0 | page),
   0x20000087 frozen rotation, 0x20000088/0x2000008A level zero offsets (int16).
 - Keys on the Tools screen: A short = next page, A long = zero the level, B = back to the menu.
+- Firmware routines are called with plain `bl`: their addresses are `.thumb_set` in `tools-screen/fw.S`.
+  `fmt10` and `text6` live in cave 2 next to `page_version`; cave 1 has only a few bytes left.
+- Level page axes: with the tip down the screen's x axis points up along the iron and y runs across it.
+  A (t1) is the sideways lean (+ = top to the right, seen from the front of the screen), B (t2) the lean
+  toward (+) or away from the viewer. Auto-rotation (FUN_0800D568) picks rotation 0 when the long axis
+  reads positive, so if the frozen rotation is the other one, both directions are turned over.
+
+## Heater and sleep
+
+- Heater enable: FUN_0800F5F4(on) sets CTRL2+2 and resets both controllers. The control loop (0x08013B06)
+  only heats while CTRL2+2 is set and no fault flag is raised.
+- Mode, status+0x2A, set with FUN_0800F628: 1 = heating, 3 = standby (sleep temperature, settings+0x0C),
+  4/5 = off, 0 = not started. Setpoint: FUN_0800F698(temp) -> CTRL2+0xB8; the saved setpoint is at
+  `*(int*)(*(0x20000034)+4)`.
+- Sleep timer (handler code at 0x080129EA): in mode 1 it reloads status+0x30 from
+  settings+0x10 while status+0x29 (motion, set in the UI loop at 0x08011F86) is set, otherwise counts down
+  and switches to mode 3, later 4. It runs whatever screen is open.
+- The menu (UI state 4) turns the heater off on entry unless the mode is 3. The Level page turns it on again
+  while the mode is 1 (waking it from standby when the page is opened), and the next page turns it off.
