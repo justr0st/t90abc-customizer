@@ -38,7 +38,11 @@ pub fn run(file: Option<PathBuf>) -> eframe::Result {
             .with_title("T90ABC Customizer")
             .with_inner_size([1280.0, 860.0])
             .with_min_inner_size([640.0, 420.0])
-            .with_drag_and_drop(true),
+            .with_drag_and_drop(true)
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/t90abc.png"))
+                    .expect("embedded app icon is a valid PNG"),
+            ),
         ..Default::default()
     };
     eframe::run_native(

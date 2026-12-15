@@ -16,8 +16,8 @@ RET=0x08000100; mu.mem_write(RET,b'\xfe\xe7')
 W=lambda a,fmt,*v: mu.mem_write(a,struct.pack(fmt,*v))
 W(0x20000122,'<BBHHHHH',0,0,0,0,0,159,39)
 W(0x20000028,'<I',0x20000200); W(0x2000002c,'<I',0x20000214); W(0x20000030,'<I',0x20000230); W(0x20000208,'<i',13); W(0x20000234,'<H',0x75)
-W(0x2000009c,'<I',0x20005800); W(0x20005804,'<f',1500.0); W(0x20005808,'<f',351.2); W(0x200058b8,'<f',350.0)
-W(0x200002fc,'<H',19870); W(0x200002fc+8,'<h',23); W(0x200002fc+0xc,'<i',2098); W(0x200002fc+0x10,'<i',1830); W(0x200002fc+0x20,'<B',1); W(0x200002fc+0x28,'<B',22)
+W(0x20000098,'<I',0x200002fc); W(0x2000009c,'<I',0x20005800); [W(c+0x20,'<II',0x20005a00,0x20005a04) for c in (0x2000580c,0x20005864)]; W(0x20005804,'<f',1500.0); W(0x20005808,'<f',351.2); W(0x200058b8,'<f',350.0)
+W(0x200002fc,'<H',19870); W(0x200002fc+8,'<h',23); W(0x200002fc+0xc,'<i',2098); W(0x200002fc+0x10,'<i',1830); W(0x200002fc+0x20,'<B',1); W(0x200002fc+0x28,'<B',22); W(0x200002fc+0x24,'<i',348); W(0x200002fc+0x2a,'<B',1)
 # stub accelerometer read: writes ACC to *r0, returns 0
 ACC=[3990,280,-140]
 stub=bytes.fromhex('0b4a 1268 0260 0a4a 1288 8280 0020 7047'.replace(' ',''))  # placeholder, replaced by hook
@@ -55,12 +55,33 @@ for cycle in range(3):
     keys(0,1); disp('exit'); assert struct.unpack('<I',mu.mem_read(0x20000038,4))[0]==4
 print('3 enter/zero/exit cycles OK; offsets now',struct.unpack('<hh',mu.mem_read(0x20000088,4)),'page byte',mu.mem_read(0x20000086,1)[0])
 print('RAM written outside stack/framebuffer:',sorted(writes))
-allowed={0x20000038,0x20000086,0x20000087,0x20000088,0x20000089,0x2000008a,0x2000008b}
-odd=[a for a,_ in writes if int(a,16) not in allowed and not 0x20001100<=int(a,16)<0x2000111c and not 0x20000100<=int(a,16)<0x20000140]
+allowed={0x20000038,0x20000086,0x20000087,0x20000088,0x20000089,0x2000008a,0x2000008b,0x200002fc+0x30,0x200002fc+0x31,0x200002fc+0x32,0x200002fc+0x33}
+# heater on/off (control struct at 0x20005800 here: +2 enable flag, +0x0C and +0x64 controller state) and the sleep timer
+odd=[a for a,_ in writes if int(a,16) not in allowed and not 0x20001100<=int(a,16)<0x2000111c and not 0x20000100<=int(a,16)<0x20000140 and not 0x20005800<=int(a,16)<0x20005900]
 print('unexpected writes:',odd or 'none'); assert not odd
 out=Image.new('RGB',(640,len(shots)*170),(60,60,60))
 for i,im in enumerate(shots): out.paste(im,(0,i*170))
 out.save(root/'build/emu_tools_cycle.png')
+
+# --- heater: on in the Level page while heating (mode 1), off again on the next page; standby (mode 3) wakes up
+W(0x20000034,'<I',0x20000280); W(0x20000284,'<i',330)   # saved setpoint
+W(0x20000230+0x10,'<i',300)                              # sleep time setting
+for pid in (0x2000580c,0x20005864): W(pid+0x20,'<II',0x20005a00,0x20005a04)   # controller input/output pointers
+W(0x20000098,'<I',0x200002fc)   # status pointer
+MODE=0x200002fc+0x2a; HEAT=0x20005802; TIMER=0x200002fc+0x30
+def tools(mode):
+    W(MODE,'<B',mode); W(HEAT,'<B',0); W(TIMER,'<i',0); W(0x20000038,'<I',8); W(0x20000086,'<B',0); keys(); disp('v')
+    keys(1); disp('lvl'); keys(); disp('lvl')
+for mode,want in ((1,1),(0,0),(4,0)):
+    tools(mode); got=mu.mem_read(HEAT,1)[0]
+    print(f'mode {mode}: heater in Level page', 'on' if got else 'off'); assert got==want
+    if mode==1:
+        assert struct.unpack('<i',mu.mem_read(TIMER,4))[0]==300, 'sleep timer restarted'
+        heat_shot=grab()
+        keys(1); disp('debug'); assert mu.mem_read(HEAT,1)[0]==0, 'heater off again on the Debug page'
+    keys(0,1); disp('x')
+tools(3); assert mu.mem_read(MODE,1)[0]==1 and mu.mem_read(HEAT,1)[0]==1 and struct.unpack('<f',mu.mem_read(0x200058b8,4))[0]==330.0
+print('mode 3 (standby): woken to mode 1 at the 330 C setpoint'); keys(0,1); disp('x'); W(MODE,'<B',0)
 
 import math
 # --- rotation guard
@@ -79,6 +100,9 @@ for acc in ([3990,280,-140],[4000,0,0],[-120,30,-4010],[2800,2800,300]):
     keys(0,1); disp('x')
     d=max(range(3),key=lambda i:abs(acc[i])); o=[acc[i] for i in range(3) if i!=d]
     print(acc,'expected tilt from vertical %.1f deg'%math.degrees(math.atan2(math.hypot(*o),abs(acc[d]))))
+out=Image.new('RGB',(640,len(shots)*170),(60,60,60))
+for i,im in enumerate(shots): out.paste(im,(0,i*170))
+shots.append(heat_shot)
 out=Image.new('RGB',(640,len(shots)*170),(60,60,60))
 for i,im in enumerate(shots): out.paste(im,(0,i*170))
 out.save(root/'build/emu_plumb.png'); print('screenshots in build/')

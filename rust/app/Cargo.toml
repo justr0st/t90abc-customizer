@@ -15,6 +15,9 @@ t90-core = { version = "0.3.0", path = "../core" }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [[bin]]
 name = "t90abc"
 path = "src/main.rs"

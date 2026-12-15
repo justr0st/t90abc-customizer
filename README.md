@@ -20,7 +20,7 @@ An offline, single-file tool for customizing the stock firmware of the **ALIENTE
 | Boot logo | Replace the 160×40 boot logo with your own image. |
 | Colors | The four UI colors, with a live preview. |
 | Auto-rotation | Fix irons whose accelerometer axes are swapped (screen flips at the wrong angle). |
-| Tools screen | Replaces *16.Ver Info* with *16.Tools*: Version page, a **plumb level** for vertical work such as heat-set inserts (hold A to zero, auto-rotation is frozen while it is open), and a live **debug** page (tip/set temperature, ADC, cold junction, input V/A, PWM, tip resistance, fault flags, accelerometer). |
+| Tools screen | Replaces *16.Ver Info* with *16.Tools*: Version page, a **plumb level** for vertical work such as heat-set inserts (the dot moves like a bubble: lean the top right and it goes left; hold A to zero; auto-rotation is frozen while it is open; the heater stays on, with the tip temperature and setpoint shown, and the normal sleep timer still applies), and a live **debug** page (tip/set temperature, ADC, cold junction, input V/A, PWM, tip resistance, fault flags, accelerometer). |
 | Settings file | Export your choices to JSON and import them later. |
 | Flash | Flash the result (or any `.atk` file) straight from the page over USB. |
 
