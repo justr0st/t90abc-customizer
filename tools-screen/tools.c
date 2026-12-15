@@ -71,6 +71,7 @@ static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v;
 static void header(const char *t) {
   fill_rect(0, 0, 160, 14, C_ORANGE);
   draw_textc(0, -1, 160, t, FONT8x16, 0, C_ORANGE);
+  fill_rect(0, 14, 160, 1, 0);   /* the 16-px text cell reaches one row below the bar: keep its edge straight */
 }
 
 __attribute__((noinline)) static void page_version(char *buf) {
