@@ -64,24 +64,27 @@ static void fmt10(char *buf, const char *label, int v) {
   int s = v < 0; if (s) v = -v;
   fw_sprintf(buf, "%s%c%d.%d", label, s ? '-' : '+', v / 10, v % 10);
 }
-__attribute__((noinline)) static void text6(int x, int y, const char *s, int fg) { draw_text(x, y, s, FONT6x8, fg, 0); }
+/* c: foreground colour, background in the upper 16 bits (0 = black) */
+__attribute__((noinline)) static void text6(int x, int y, const char *s, unsigned c) { draw_text(x, y, s, FONT6x8, c & 0xffff, c >> 16); }
 static int slen(const char *s) { int n = 0; while (s[n]) n++; return n; }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 static void header(const char *t) {
   fill_rect(0, 0, 160, 14, C_ORANGE);
-  draw_textc(0, -1, 160, t, FONT8x16, 0, C_ORANGE);
+  draw_textc(0, -2, 160, t, FONT8x16, 0, C_ORANGE);   /* the 16-px text cell ends inside the bar: straight edge */
 }
 
 __attribute__((noinline)) static void page_version(char *buf) {
   header("Version");
   uint8_t *st = SETTINGS;
   unsigned ver = *(uint16_t *)(st + 4);
-  int hw = (*(int32_t *)(HWCFG + 8) == 13) ? 2 : 1;
+  int hwv = *(int32_t *)(HWCFG + 8), hw = hwv == 13 ? 2 : 1;
   fw_sprintf(buf, VER_FMT, MODELS[STATUS[0x20] < 3 ? STATUS[0x20] : 0], hw, (ver % 100) / 10, ver % 10);
-  draw_textc(0, 18, 160, buf, FONT8x16, C_BLUE, 0);
-  fw_sprintf(buf, "HW %d Tools v5 A:next", *(int32_t *)(HWCFG + 8));
-  draw_textc(0, 32, 160, buf, FONT6x8, C_GREY, 0);
+  draw_textc(0, 14, 160, buf, FONT8x16, C_BLUE, 0);
+  fw_sprintf(buf, "HW %d Tools v5    next", hwv);
+  text6(12, 32, buf, C_GREY);
+  fill_rect(103, 31, 10, 9, C_ORANGE);   /* the A button as a key cap, in the gap before "next" */
+  text6(105, 32, "A", (unsigned)C_ORANGE << 16);
 }
 
 __attribute__((noinline)) static void page_level(char *buf, int long_a) {   /* plumb: how far the tip is from straight down */
