@@ -35,6 +35,9 @@ pub fn all_options() -> Settings {
         pstep: 5,
         tsp: 120,
         tmenu: 200,
+        settle: true,
+        setheat: true,
+        protect: true,
         ver: Some("My {model} V{version}".into()),
         logo: Some(test_logo()),
     }

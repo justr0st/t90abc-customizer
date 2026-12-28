@@ -6,6 +6,9 @@
 tools-screen/*.o
 tools-screen/*.elf
 tools-screen/*.map
+protect/*.o
+protect/*.elf
+protect/*.map
 build/
 __pycache__/
 node_modules/

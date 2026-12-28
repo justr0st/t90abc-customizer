@@ -16,6 +16,9 @@ An offline, single-file tool for customizing the stock firmware of the **ALIENTE
 | Readout smoothing | How quickly the shown temperature follows the measured one. |
 | Boot and timeouts | Logo pause after boot, and how long the setpoint screen and the menus stay open. |
 | Temperature range | Lowest and highest setpoint, and the preset editor step. |
+| Less overshoot | Stops the tip shooting past the setpoint after a big temperature step (in simulation about 1 °C instead of 8 °C on a T90B, just as fast). Helps the T90A too; leave it off on a T90C, where it did not help and held the temperature slightly less steadily. |
+| Keep heating while adjusting | Stock switches the heater off while the setpoint screen is open; this keeps it on. |
+| Extra heater protection | Stops heating with *Check tip* when the temperature sensor is stuck, sounds an alarm with *MOS Err* when the heater is stuck on, and shows *NTC Err* instead of restarting over and over when the handle sensor is out of range. See [below](#extra-heater-protection). |
 | Version text | The text on the version page, e.g. `My {model} V{version}`. |
 | Boot logo | Replace the 160×40 boot logo with your own image. |
 | Colors | The four UI colors, with a live preview. |
@@ -26,6 +29,24 @@ An offline, single-file tool for customizing the stock firmware of the **ALIENTE
 
 Every option can be set back to stock: loading a modified file and choosing all-stock gives a
 byte-identical copy of the original V217 file.
+
+## Extra heater protection
+
+The heater options are all off by default. They were tested by running the firmware's real control code
+in an emulator against a simple model of a tip, **not yet on an iron**. Extra protection adds three things:
+
+- **Check tip**: the heater has been at full power for 6 s (12 s once the tip reads 100 °C or more), the tip
+  is at least 50 °C below the setpoint, and the reading has not moved by more than 3 °C. Stock would keep
+  heating at full power. Take the tip out and put it back to clear it. Holding the tip on something very
+  large with a weak power supply could in theory set it off too.
+- **MOS Err** with a repeating alarm: the tip has read 500 °C or more for a second. By then the firmware
+  is already asking for no heat, so the heater switch is stuck on and software can't turn it off:
+  **unplug the iron**.
+- **NTC Err**: the handle sensor reads above 80 °C or below −40 °C. Stock restarts the iron, again and again
+  while it lasts. Now the heater stays off until you unplug the iron and plug it back in.
+
+It is not a safety device: don't leave the iron heating unattended. The code takes the place of the
+firmware's debug log, which is only sent to an internal pin, so that log is off while the option is on.
 
 ## Desktop app
 
@@ -81,31 +102,37 @@ dist/T90ABC_Customizer.html   the built tool, ready to open
 src/customizer.template.html  tool source (UI + core logic)
 src/patch-data.json           patch sites, stock bytes for reverting, Tools screen code
 tools-screen/                 C/asm source of the injected Tools screen
+protect/                      C/asm source of the extra heater protection
 scripts/build_html.py         template + patch data -> dist/
 scripts/pack_tools_screen.py  compiled Tools screen -> patch data
-tests/                        Node tests (core + flash protocol) and a Cortex-M4 emulator test
+scripts/pack_heater.py        heater options + compiled protection -> patch data
+tests/                        Node tests (core + flash protocol) and Cortex-M4 emulator tests
 docs/FIRMWARE_NOTES.md        reverse-engineering notes: file format, USB protocol, addresses
 rust/                         the desktop app (Rust, egui); shares src/patch-data.json
 ```
 
 ## Building from source
 
-Requirements: Python 3, Node.js 18+, and for the Tools screen `arm-none-eabi-gcc` (+ `make`).
-For the emulator test: `pip install unicorn pillow`.
+Requirements: Python 3, Node.js 18+, and for the Tools screen and the heater protection `arm-none-eabi-gcc` (+ `make`).
+For the emulator tests: `pip install unicorn pillow`.
 
 ```sh
 # Only if you changed tools-screen/*:
 cd tools-screen && make && cd ..
 python scripts/pack_tools_screen.py path/to/t90.atk
+# Only if you changed protect/*:
+cd protect && make && cd ..
+python scripts/pack_heater.py path/to/t90.atk
 
 # Rebuild the tool
 python scripts/build_html.py
 
 # Tests (need your own stock V217 file)
 export T90_ATK=path/to/t90.atk          # PowerShell: $env:T90_ATK="path\to\t90.atk"
-node tests/core.test.js                 # 34 checks, also writes build/tools_full.bin
+node tests/core.test.js                 # also writes build/*.bin for the emulator tests
 node tests/flash.test.js                # flash protocol against a simulated bootloader
 python tests/emu_tools_screen.py        # runs the patched UI in an emulator, saves screenshots to build/
+python tests/emu_heater.py              # runs the heater control code against a simulated tip
 ```
 
 ## Credits

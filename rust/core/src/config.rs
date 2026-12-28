@@ -13,7 +13,8 @@ pub fn export_config(s: &Settings) -> String {
         "app": "T90ABC Customizer", "format": 1, "firmware": "V217",
         "snap": s.snap.as_str(), "rot": s.rot.as_str(), "tools": s.tools,
         "smooth": s.smooth, "boot": s.boot, "min": s.min, "max": s.max,
-        "pstep": s.pstep, "tsp": s.tsp, "tmenu": s.tmenu, "ver": s.ver,
+        "pstep": s.pstep, "tsp": s.tsp, "tmenu": s.tmenu,
+        "settle": s.settle, "setheat": s.setheat, "protect": s.protect, "ver": s.ver,
         "colors": colors,
         "logo": s.logo.as_ref().map(|l| crate::b64_encode(l)),
     });
@@ -57,8 +58,15 @@ pub fn import_config(text: &str, payload: &[u8]) -> Result<Settings, Error> {
             .ok_or_else(invalid)
             .and_then(|x| Rot::parse(x).ok_or_else(|| Error::new("Bad rotation value")))?;
     }
-    if let Some(v) = c.get("tools") {
-        s.tools = v.as_bool().ok_or_else(invalid)?;
+    for (k, slot) in [
+        ("tools", &mut s.tools),
+        ("settle", &mut s.settle),
+        ("setheat", &mut s.setheat),
+        ("protect", &mut s.protect),
+    ] {
+        if let Some(v) = c.get(k) {
+            *slot = v.as_bool().ok_or_else(invalid)?;
+        }
     }
     for (k, slot) in [
         ("smooth", &mut s.smooth),
