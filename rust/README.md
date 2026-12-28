@@ -42,7 +42,7 @@ app/    t90abc binary: egui window, command line, hidapi transport, logo convers
 ```
 
 The patch data is shared with the HTML tool, so a new patch site is added once in
-`src/patch-data.json` (or by `scripts/pack_tools_screen.py`) and both tools pick it up.
+`src/patch-data.json` (or by the `scripts/pack_*.py` scripts) and both tools pick it up.
 
 ## Build
 

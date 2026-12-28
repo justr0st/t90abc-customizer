@@ -36,10 +36,12 @@ fn matches_html_tool() {
             pstep: 50,
             tsp: 10,
             tmenu: 250,
+            settle: true,
             ..Settings::stock()
         },
         Settings {
             snap: Snap::Within(5),
+            protect: true,
             smooth: 1,
             max: 450,
             ver: Some("100% {model}".into()),

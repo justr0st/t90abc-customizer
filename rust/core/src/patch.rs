@@ -83,6 +83,12 @@ pub struct Settings {
     pub tsp: u32,
     /// Menu timeout, 50 ms ticks.
     pub tmenu: u32,
+    /// Less overshoot: the controller's integral part starts closer to the setpoint.
+    pub settle: bool,
+    /// Keep heating while the setpoint screen is open.
+    pub setheat: bool,
+    /// Extra heater protection: stuck sensor, stuck heater, no restart loop on a handle-sensor fault.
+    pub protect: bool,
     /// Version text with `{model}`/`{version}` tokens; `None` is stock.
     pub ver: Option<String>,
     /// 160×40 RGB565 little-endian, row-major; `None` is the stock logo.
@@ -103,6 +109,9 @@ impl Settings {
             pstep: 10,
             tsp: 0x32,
             tmenu: 0x64,
+            settle: false,
+            setheat: false,
+            protect: false,
             ver: None,
             logo: None,
         }
@@ -313,6 +322,14 @@ fn dec_ver(cur: &[u8]) -> Result<Option<String>, ()> {
     }
 }
 
+/// On/off options: the region holds either the stock bytes or the patched ones.
+fn enc_flag(k: &str, on: bool) -> Vec<u8> {
+    if on { data().on(k) } else { data().stock(k) }.to_vec()
+}
+fn dec_flag(k: &str, cur: &[u8]) -> Option<bool> {
+    [false, true].into_iter().find(|&on| enc_flag(k, on) == cur)
+}
+
 fn check(ok: bool, msg: &str) -> Result<(), Error> {
     if ok {
         Ok(())
@@ -355,6 +372,9 @@ fn encode_options(s: &Settings) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
         ("pstep", enc_low("pstep", s.pstep)),
         ("tsp", enc_low("tsp", s.tsp)),
         ("tmenu", enc_low("tmenu", s.tmenu)),
+        ("settle", enc_flag("settle", s.settle)),
+        ("setheat", enc_flag("setheat", s.setheat)),
+        ("protect", enc_flag("protect", s.protect)),
         ("ver", enc_ver(s.ver.as_deref())?),
         ("logo", logo),
     ])
@@ -470,6 +490,11 @@ pub fn inspect(full: &[u8]) -> Result<Info, Error> {
         pstep: dec_low("pstep", &read_region(payload, "pstep")).ok_or_else(|| bad("pstep"))?,
         tsp: dec_low("tsp", &read_region(payload, "tsp")).ok_or_else(|| bad("tsp"))?,
         tmenu: dec_low("tmenu", &read_region(payload, "tmenu")).ok_or_else(|| bad("tmenu"))?,
+        settle: dec_flag("settle", &read_region(payload, "settle")).ok_or_else(|| bad("settle"))?,
+        setheat: dec_flag("setheat", &read_region(payload, "setheat"))
+            .ok_or_else(|| bad("setheat"))?,
+        protect: dec_flag("protect", &read_region(payload, "protect"))
+            .ok_or_else(|| bad("protect"))?,
         ver: dec_ver(&read_region(payload, "ver")).map_err(|_| bad("ver"))?,
         logo: if logo == d.stock("logo") {
             None

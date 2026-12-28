@@ -109,6 +109,16 @@
     </section>
 
     <section>
+      <h2>Heater</h2>
+      <div class="row"><label class="name" for="settle">Less overshoot</label><select id="settle"><option value="0">No (stock)</option><option value="1">Yes</option></select></div>
+      <p class="hint">Stops the tip shooting past the setpoint after a big temperature step. In simulation a T90B overshot by about 1 °C instead of 8 °C, just as fast. It helps the T90A too. Leave it off on a T90C, where it did not help and held the temperature slightly less steadily.</p>
+      <div class="row"><label class="name" for="setheat">Keep heating while adjusting</label><select id="setheat"><option value="0">No (stock)</option><option value="1">Yes</option></select></div>
+      <p class="hint">Stock switches the heater off while the setpoint screen is open, so the tip cools by about 20 °C. With this on, it holds the old setpoint until the new one is set.</p>
+      <div class="row"><label class="name" for="protect">Extra heater protection</label><select id="protect"><option value="0">No (stock)</option><option value="1">Yes</option></select></div>
+      <p class="hint">Stops heating and shows <b>Check tip</b> if the heater runs at full power for 6 to 12 seconds without the measured temperature moving (take the tip out and put it back to clear it). Shows <b>MOS Err</b> with a repeating alarm if the tip reads 500 °C or more for a second: the heater is stuck on, so unplug the iron. Shows <b>NTC Err</b> instead of restarting over and over when the handle sensor reads above 80 °C or below −40 °C. Turns off the firmware's debug log, which only comes out on an internal pin. Tested in an emulator only, not yet on an iron.</p>
+    </section>
+
+    <section>
       <h2>Version screen text</h2>
       <div class="row"><label class="name" for="ver">Text on 16. Ver Info</label><input type="text" id="ver" maxlength="40" style="flex:1;min-width:220px;background:#0d0f12;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px"></div>
       <div class="row"><button class="secondary" id="verReset" type="button">Reset to stock</button><span class="hint" id="verInfo"></span></div>
@@ -289,7 +299,7 @@ const spansOf = k => Array.isArray(DATA.regions[k][0]) ? DATA.regions[k] : [DATA
 function readRegion(p, k) { const parts = spansOf(k).map(([o, l]) => p.slice(o, o + l)); const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0)); let i = 0; for (const x of parts) { out.set(x, i); i += x.length; } return out; }
 function writeRegion(p, k, bytes) { let i = 0; for (const [o, l] of spansOf(k)) { p.set(bytes.slice(i, i + l), o); i += l; } }
 const eqb = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-const STOCKVAL = { smooth: 6, boot: 0x18, min: 80, max: 450, pstep: 10, tsp: 0x32, tmenu: 0x64, ver: null, logo: null };
+const STOCKVAL = { smooth: 6, boot: 0x18, min: 80, max: 450, pstep: 10, tsp: 0x32, tmenu: 0x64, settle: false, setheat: false, protect: false, ver: null, logo: null };
 // low-byte immediate (movs/cmp/adds/subs Rd,#imm8, cmp r1,#imm8)
 function encLow(k, v) { if (!(v >= 0 && v <= 255 && Number.isInteger(v))) throw new Error('Bad value for ' + k); const b = STOCK[k].slice(); for (let i = 0; i < b.length; i += 2) b[i] = v; return b; }
 function decLow(k, cur) { const v = cur[0]; return eqb(cur, encLow(k, v)) ? v : null; }
@@ -312,6 +322,10 @@ function verToFormat(t) {
 function formatToVer(f) { return f.replace('%1d.%1d.%1d', '{version}').replace('%s', '{model}').replace(/%%/g, '%'); }
 function encVer(t) { if (t === null) return STOCK.ver.slice(); const f = verToFormat(t), b = new Uint8Array(24); for (let i = 0; i < f.length; i++) b[i] = f.charCodeAt(i); return b; }
 function decVer(cur) { if (eqb(cur, STOCK.ver)) return null; let s = ''; for (const c of cur) { if (!c) break; s += String.fromCharCode(c); } const t = formatToVer(s); try { return eqb(encVer(t), cur) ? t : undefined; } catch (e) { return undefined; } }
+// on/off patches: the region holds either the stock bytes or the patched ones
+const onOff = k => { const on = b64(DATA.on_b64[k]); return {
+  enc: v => { if (typeof v !== 'boolean') throw new Error('Bad value for ' + k); return (v ? on : STOCK[k]).slice(); },
+  dec: c => eqb(c, STOCK[k]) ? false : eqb(c, on) ? true : null }; };
 const OPTS = {
   smooth: { enc: encSmooth, dec: decSmooth },
   boot: { enc: v => { if (!(v >= 0 && v <= 0x18)) throw new Error('Bad boot pause'); return Uint8Array.of(v, 0x29); }, dec: c => (c[1] === 0x29 && c[0] <= 0x18) ? c[0] : null },
@@ -320,6 +334,9 @@ const OPTS = {
   pstep: { enc: v => { if (!(v >= 1 && v <= 50)) throw new Error('Preset step must be 1 to 50 °C'); return encLow('pstep', v); }, dec: c => decLow('pstep', c) },
   tsp: { enc: v => { if (!(v >= 10 && v <= 250)) throw new Error('Bad setpoint timeout'); return encLow('tsp', v); }, dec: c => decLow('tsp', c) },
   tmenu: { enc: v => { if (!(v >= 20 && v <= 250)) throw new Error('Bad menu timeout'); return encLow('tmenu', v); }, dec: c => decLow('tmenu', c) },
+  settle: onOff('settle'),
+  setheat: onOff('setheat'),
+  protect: onOff('protect'),
   ver: { enc: encVer, dec: decVer },
   logo: { enc: v => { if (v === null) return STOCK.logo.slice(); if (v.length !== 12800) throw new Error('Bad logo'); return v; }, dec: c => eqb(c, STOCK.logo) ? null : c },
 };
@@ -393,7 +410,7 @@ async function flashAtk(io, atk, progress, log) {
 }
 
 // ---- settings file (export / import) ----
-const CFG_KEYS = ['snap', 'rot', 'tools', 'smooth', 'boot', 'min', 'max', 'pstep', 'tsp', 'tmenu', 'ver'];
+const CFG_KEYS = ['snap', 'rot', 'tools', 'smooth', 'boot', 'min', 'max', 'pstep', 'tsp', 'tmenu', 'settle', 'setheat', 'protect', 'ver'];
 const toB64 = u8 => { if (typeof btoa === 'function') { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); } return Buffer.from(u8).toString('base64'); };
 function exportConfig(st) {
   const c = { app: 'T90ABC Customizer', format: 1, firmware: 'V217' };
@@ -448,6 +465,7 @@ function refresh() {
   $('snap').value = state.snap;
   $('rot').value = state.rot;
   $('tools').value = state.tools ? '1' : '0';
+  for (const k of ['settle', 'setheat', 'protect']) $(k).value = state[k] ? '1' : '0';
   $('smooth').value = state.smooth; $('smoothVal').textContent = state.smooth + '/16 new' + (state.smooth === 6 ? '  (stock)' : '');
   $('boot').value = state.boot; $('bootVal').textContent = '≈ ' + ((state.boot + 1) * 0.05).toFixed(2) + ' s' + (state.boot === 0x18 ? '  (stock)' : '');
   $('tsp').value = state.tsp; $('tspVal').textContent = '≈ ' + (state.tsp * 0.05).toFixed(1) + ' s' + (state.tsp === 0x32 ? '  (stock)' : '');
@@ -461,7 +479,7 @@ function refresh() {
   drawLogo();
   drawPreview();
   const changed = COLOR_KEYS.filter(c => state.colors[c.key] !== parseInt(c.key, 16)).length;
-  $('summary').textContent = `Readout: ${state.snap === 'stock' ? 'stock' : state.snap === '0' ? 'real temperature' : 'snap ±' + state.snap + ' °C'}; rotation: ${state.rot}; tools screen: ${state.tools ? 'yes' : 'no'}; colors changed: ${changed} of 4`;
+  $('summary').textContent = `Readout: ${state.snap === 'stock' ? 'stock' : state.snap === '0' ? 'real temperature' : 'snap ±' + state.snap + ' °C'}; rotation: ${state.rot}; tools screen: ${state.tools ? 'yes' : 'no'}; heater options on: ${['settle', 'setheat', 'protect'].filter(k => state[k]).length} of 3; colors changed: ${changed} of 4`;
 }
 function drawLogo() {
   const g = $('logoCanvas').getContext('2d'), img = g.createImageData(160, 40), src = state.logo || STOCK.logo;
@@ -528,6 +546,7 @@ $('drop').addEventListener('drop', e => e.dataTransfer.files[0] && openFile(e.da
 $('snap').addEventListener('change', e => { state.snap = e.target.value; refresh(); });
 $('rot').addEventListener('change', e => { state.rot = e.target.value; refresh(); });
 $('tools').addEventListener('change', e => { state.tools = e.target.value === '1'; refresh(); });
+for (const id of ['settle', 'setheat', 'protect']) $(id).addEventListener('change', e => { state[id] = e.target.value === '1'; refresh(); });
 for (const id of ['smooth', 'boot', 'tsp', 'tmenu']) $(id).addEventListener('input', e => { state[id] = Number(e.target.value); refresh(); });
 for (const id of ['tmin', 'tmax', 'pstep']) $(id).addEventListener('change', e => { state[id === 'tmin' ? 'min' : id === 'tmax' ? 'max' : 'pstep'] = Math.round(Number(e.target.value)); refresh(); });
 $('ver').addEventListener('input', e => { state.ver = e.target.value === 'T90{model}  V:{version}' ? null : e.target.value; refresh(); });

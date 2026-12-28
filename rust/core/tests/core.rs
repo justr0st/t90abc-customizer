@@ -91,6 +91,44 @@ fn snap_options() {
 }
 
 #[test]
+fn heater_options() {
+    let Some(stock) = stock() else { return };
+    let a = parse_atk(&stock).unwrap();
+    let st = Settings::stock();
+    assert!(!st.settle && !st.setheat && !st.protect, "off by default");
+    let cases = [
+        Settings {
+            settle: true,
+            ..st.clone()
+        },
+        Settings {
+            setheat: true,
+            ..st.clone()
+        },
+        Settings {
+            protect: true,
+            ..st.clone()
+        },
+    ];
+    for s in &cases {
+        let m = apply_mods(&a.payload, s).unwrap();
+        let info = inspect(&m).unwrap();
+        assert_eq!(&info.settings, s);
+        assert!(!info.stock);
+        assert_eq!(apply_mods(&m, &st).unwrap(), a.payload);
+    }
+    let hex = |s: &Settings, at: usize, n: usize| {
+        let o = at - 0x0800_5000;
+        data::hex_encode(&apply_mods(&a.payload, s).unwrap()[o..o + n])
+    };
+    assert_eq!(hex(&cases[0], 0x0800_D214, 4), "0000a041");
+    assert_eq!(hex(&cases[1], 0x0801_5F62, 2), "0120");
+    let mut half = apply_mods(&a.payload, &cases[2]).unwrap();
+    half[0x0800_FC40 - 0x0800_5000] ^= 1;
+    assert!(inspect(&half).is_err(), "damaged protection code rejected");
+}
+
+#[test]
 fn all_options_round_trip_and_revert() {
     let Some(stock) = stock() else { return };
     let a = parse_atk(&stock).unwrap();

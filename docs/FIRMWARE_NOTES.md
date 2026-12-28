@@ -102,3 +102,26 @@ Result byte 0 = OK. Protocol cross-checked against vshuraeff/atk-flash (MIT).
   and switches to mode 3, later 4. It runs whatever screen is open.
 - The menu (UI state 4) turns the heater off on entry unless the mode is 3. The Level page turns it on again
   while the mode is 1 (waking it from standby when the page is opened), and the next page turns it off.
+
+## Heater options
+
+All three are on/off regions in `src/patch-data.json`: `stock_b64` holds the original bytes, `on_b64` the patched ones.
+
+- **Less overshoot** (`settle`): float at 0x0800D214, 120.0 → 20.0. FUN_0800D100 passes it to the tip
+  controller (FUN_0801328C) as the distance from the setpoint at which the integral part starts to work;
+  it reaches full strength at 10.0, so keep it above that. Used by all three tip types.
+- **Keep heating while adjusting** (`setheat`): 0x08015F62 `movs r0,#0` → `movs r0,#1`, the argument of
+  heater_on (FUN_0800F5F4) when the setpoint screen opens.
+- **Extra heater protection** (`protect`), source in `protect/`:
+  - The debug log (EasyLogger on PA2, 921600 baud) is switched off: FUN_0800FC30 (one line) and FUN_0800FA50
+    (hex dump) return at once. The new code sits in the body of FUN_0800FC30, up to 0x0800FF64, and its state
+    in the log's line buffer at 0x200044B8, which only those two functions used.
+  - `bl` at 0x08012BCA (read the current, in the 20 ms control task FUN_08012BBC) → `heater_guard`, which ends by
+    calling the original. The task checks the fault flags right after it and switches the heater off.
+  - 0x080129AE (handle sensor out of range, in the 1 s task): branch to the function's exit instead of a
+    system reset. The fault bit is already set there, and nothing clears it until power-off.
+  - The "Short-Circ" text pointers (0x080172E8 + language × 0x1C + 0x10, five languages) → "Check tip".
+
+Fault flags (status+0x1C): 0x01 no tip, 0x02 voltage low, 0x04 NTC, 0x08 accelerometer, 0x10 short circuit,
+0x20 MOS, 0x40 tip resistance. Stock never sets 0x10: FUN_0800515C only logs when the current stays above 8 A.
+Taking the tip out clears 0x10 and 0x40. Stock sets 0x20 only when there is voltage on the heater with no tip in.

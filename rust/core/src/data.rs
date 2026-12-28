@@ -44,6 +44,8 @@ pub struct PatchData {
     pub rot_swapped: String,
     pub regions: BTreeMap<String, Region>,
     pub stock_b64: BTreeMap<String, String>,
+    /// Patched contents of the on/off option regions.
+    pub on_b64: BTreeMap<String, String>,
     pub tools: Tools,
 }
 
@@ -52,6 +54,7 @@ pub struct Data {
     pub raw: PatchData,
     pub tools_blob: Vec<u8>,
     pub stock: BTreeMap<String, Vec<u8>>,
+    pub on: BTreeMap<String, Vec<u8>>,
 }
 
 impl Data {
@@ -61,6 +64,9 @@ impl Data {
     pub fn stock(&self, k: &str) -> &[u8] {
         &self.stock[k]
     }
+    pub fn on(&self, k: &str) -> &[u8] {
+        &self.on[k]
+    }
 }
 
 pub fn data() -> &'static Data {
@@ -69,15 +75,17 @@ pub fn data() -> &'static Data {
         let raw: PatchData =
             serde_json::from_str(JSON).expect("embedded patch-data.json is invalid");
         let tools_blob = crate::b64_decode(&raw.tools.blob).expect("bad tools blob");
-        let stock = raw
-            .stock_b64
-            .iter()
-            .map(|(k, v)| (k.clone(), crate::b64_decode(v).expect("bad stock blob")))
-            .collect();
+        let blobs = |m: &BTreeMap<String, String>| {
+            m.iter()
+                .map(|(k, v)| (k.clone(), crate::b64_decode(v).expect("bad patch blob")))
+                .collect()
+        };
+        let (stock, on) = (blobs(&raw.stock_b64), blobs(&raw.on_b64));
         Data {
             raw,
             tools_blob,
             stock,
+            on,
         }
     })
 }

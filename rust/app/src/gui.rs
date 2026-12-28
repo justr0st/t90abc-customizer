@@ -492,11 +492,12 @@ impl App {
         let enabled = self.loaded.is_some();
         ui.add_enabled_ui(enabled, |ui| {
             if wide {
-                let left: [Card; 6] = [
+                let left: [Card; 7] = [
                     App::readout_card,
                     App::smoothing_card,
                     App::timeouts_card,
                     App::range_card,
+                    App::heater_card,
                     App::version_card,
                     App::rotation_card,
                 ];
@@ -506,11 +507,12 @@ impl App {
                     plain(&mut c[1], |ui| right.iter().for_each(|f| f(self, ui)));
                 });
             } else {
-                let all: [Card; 9] = [
+                let all: [Card; 10] = [
                     App::readout_card,
                     App::smoothing_card,
                     App::timeouts_card,
                     App::range_card,
+                    App::heater_card,
                     App::version_card,
                     App::logo_card,
                     App::tools_card,
@@ -766,6 +768,40 @@ impl App {
         });
     }
 
+    fn heater_card(&mut self, ui: &mut egui::Ui) {
+        let (c1, c2, c3) = (
+            self.hl(self.s.settle),
+            self.hl(self.s.setheat),
+            self.hl(self.s.protect),
+        );
+        let s = &mut self.s;
+        let yes_no = |ui: &mut egui::Ui, label: &str, id: &str, v: &mut bool, ch: bool| {
+            ui.horizontal(|ui| {
+                name(ui, label, ch);
+                egui::ComboBox::from_id_salt(id)
+                    .selected_text(choice(if *v { "Yes" } else { "No (stock)" }, ch))
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(v, false, "No (stock)");
+                        ui.selectable_value(v, true, "Yes");
+                    });
+            });
+        };
+        section(ui, "Heater", c1 || c2 || c3, |ui| {
+            yes_no(ui, "Less overshoot", "settle", &mut s.settle, c1);
+            hint(ui, "Stops the tip shooting past the setpoint after a big temperature step. In simulation a T90B overshot by about 1 °C instead of 8 °C, just as fast. It helps the T90A too. Leave it off on a T90C, where it did not help and held the temperature slightly less steadily.");
+            yes_no(
+                ui,
+                "Keep heating while adjusting",
+                "setheat",
+                &mut s.setheat,
+                c2,
+            );
+            hint(ui, "Stock switches the heater off while the setpoint screen is open, so the tip cools by about 20 °C. With this on, it holds the old setpoint until the new one is set.");
+            yes_no(ui, "Extra heater protection", "protect", &mut s.protect, c3);
+            hint(ui, "Stops heating and shows Check tip if the heater runs at full power for 6 to 12 seconds without the measured temperature moving (take the tip out and put it back to clear it). Shows MOS Err with a repeating alarm if the tip reads 500 °C or more for a second: the heater is stuck on, so unplug the iron. Shows NTC Err instead of restarting over and over when the handle sensor reads above 80 °C or below -40 °C. Turns off the firmware's debug log, which only comes out on an internal pin. Tested in an emulator only, not yet on an iron.");
+        });
+    }
+
     fn version_card(&mut self, ui: &mut egui::Ui) {
         let ch = self.hl(self.s.ver.is_some());
         let (s, ver_text) = (&mut self.s, &mut self.ver_text);
@@ -958,6 +994,9 @@ impl App {
                 s.min != st.min || s.max != st.max || s.pstep != st.pstep,
                 "temperature range",
             ),
+            (s.settle, "less overshoot"),
+            (s.setheat, "heating while adjusting"),
+            (s.protect, "heater protection"),
             (s.ver.is_some(), "version text"),
             (s.logo.is_some(), "boot logo"),
             (s.tools, "Tools screen"),
