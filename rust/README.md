@@ -6,18 +6,22 @@ The same tool as `dist/T90ABC_Customizer.html`, as one Windows `.exe` with no br
 It has every option of the HTML version, reads and writes the same settings files, and produces
 byte-identical `.atk` files (checked by `core/tests/crosscheck.rs`).
 
-![The app on a wide window, with changed settings highlighted](../docs/img/app_wide_mod.png)
+![The app with changed settings listed on the right](../docs/img/app_settings.png)
+
+![The flash page](../docs/img/app_flash.png)
 
 ## Use it
 
 - **Window:** run `t90abc.exe`. Open (or drop) your stock `t90.atk`, pick your options, then
   **Save modified .atk** or **Flash modified firmware**. You can also drop a settings `.json`
   or a logo image on the window. `t90abc.exe t90.atk` opens straight into a file.
-  On a wide window the cards sit in two columns. Every value that differs from stock is shown in
-  orange, its card is outlined, and the Save card lists what changed.
+  Settings are grouped in the sidebar. The panel on the right always shows a preview of the iron's
+  screen and every value that differs from stock; click one to go to it. Each setting can go back to
+  stock on its own, and **Reset all** can be undone. Narrow windows get a bar at the bottom instead.
 - **Flashing:** put the iron in update mode as in the main README's [Flashing](../README.md#flashing)
   steps (hold **B**, the button nearest the screen, while plugging in USB). The app finds the iron
-  by itself (USB `19F5:3245`), with no device picker. Windows needs no driver: it is a standard HID
+  by itself (USB `19F5:3245`), with no device picker, and the flash page ticks off the steps once it
+  sees it. Windows needs no driver: it is a standard HID
   device.
 - **Command line** (same exe):
 
@@ -38,7 +42,8 @@ firmware. The bootloader is never written.
 ```
 core/   t90-core library: .atk format, V217 check, patches, settings files, flash protocol.
         No UI or USB code. Embeds ../src/patch-data.json at compile time.
-app/    t90abc binary: egui window, command line, hidapi transport, logo conversion.
+app/    t90abc binary: egui window (gui.rs: state and actions, gui/view.rs: looks), command line,
+        hidapi transport, logo conversion. Font: IBM Plex Sans (SIL OFL, see assets/fonts/OFL.txt).
 ```
 
 The patch data is shared with the HTML tool, so a new patch site is added once in

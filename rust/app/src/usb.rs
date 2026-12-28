@@ -1,5 +1,6 @@
 //! hidapi transport for the flash protocol.
 use hidapi::{HidApi, HidDevice};
+use std::sync::Mutex;
 use std::time::Duration;
 use t90_core::flash::{flash_atk, FlashIo, FlashResult, USB_PID, USB_VID};
 use t90_core::Error;
@@ -30,6 +31,21 @@ impl FlashIo for HidIo {
         let mut buf = [0u8; 65];
         while matches!(self.dev.read_timeout(&mut buf, 0), Ok(n) if n > 0) {}
     }
+}
+
+/// Whether a T90 in update mode is plugged in. Only lists devices, does not open the iron.
+/// Keeps its context, so that repeated calls look for the T90 alone and not at every HID device.
+pub fn iron_present() -> bool {
+    static API: Mutex<Option<HidApi>> = Mutex::new(None);
+    let mut api = API.lock().unwrap();
+    if api.is_none() {
+        *api = HidApi::new().ok();
+    }
+    api.as_mut().is_some_and(|a| {
+        a.reset_devices().is_ok()
+            && a.add_devices(USB_VID, USB_PID).is_ok()
+            && a.device_list().next().is_some()
+    })
 }
 
 /// Opens the first T90 found in update mode.
